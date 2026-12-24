@@ -92,8 +92,8 @@ export function formatCustomerCard(
         `<i>${lang === "en" ? "USD / Ton · Export" : "USD / طن · تصدير مباشر"}</i>`
       );
     }
-    rows.push(`${ltr}${"Pack".padEnd(8)} │ ${pl.padStart(10)}`);
-    rows.push(`${ltr}─────────┼───────────`);
+    rows.push(`${ltr}${"Term".padEnd(7)} │ ${pl.padStart(11)}`);
+    rows.push(`${ltr}────────┼────────────`);
     const terms: Array<[DeliveryTerm, string]> = [
       ["FOB", "FOB"],
       ["EXW", "EX WORK"],
@@ -102,29 +102,39 @@ export function formatCustomerCard(
     ];
     for (const [code, label] of terms) {
       if (delivery && delivery !== code) continue;
-      rows.push(`${ltr}${label.padEnd(8)} │ ${(fmtNum(termPriceM2(r, code)) + " $").padStart(10)}`);
+      rows.push(`${ltr}${label.padEnd(7)} │ ${(fmtNum(termPriceM2(r, code)) + " $").padStart(11)}`);
     }
-  } else if (delivery) {
-    const colLabel = delivery === "EXW" ? "EXW $/t" : `${delivery} $/t`;
-    rows.push(`${ltr}${"Pack".padEnd(8)} │ ${colLabel.padStart(10)}`);
-    rows.push(`${ltr}─────────┼───────────`);
-    for (const r of target) {
-      rows.push(`${ltr}${packShort(r.pack).padEnd(8)} │ ${(r.isValid ? fmtNum(termPriceM2(r, delivery)) : "—").padStart(10)}`);
-    }
-  } else {
-    rows.push(`${ltr}${"Pack".padEnd(6)} │ ${"FOB".padStart(7)} │ ${"EXW".padStart(7)} │ ${"CFR".padStart(7)} │ ${"CIF".padStart(7)}`);
-    rows.push(`${ltr}───────┼─────────┼─────────┼─────────┼────────`);
-    for (const r of target) {
-      const f = r.isValid ? fmtNum(termPriceM2(r, "FOB"), 0) : "—";
-      const e = r.isValid ? fmtNum(termPriceM2(r, "EXW"), 0) : "—";
-      const r1 = r.isValid ? fmtNum(termPriceM2(r, "CFR"), 0) : "—";
-      const c1 = r.isValid ? fmtNum(termPriceM2(r, "CIF"), 0) : "—";
-      rows.push(`${ltr}${packShort(r.pack).padEnd(6)} │ ${f.padStart(7)} │ ${e.padStart(7)} │ ${r1.padStart(7)} │ ${c1.padStart(7)}`);
-    }
+    const sub = lang === "en" ? "USD / Ton  ·  Export" : "USD / طن  ·  تصدير مباشر";
+    return `${head}\n<blockquote><pre>${escHtml(rows.join("\n"))}</pre></blockquote>\n<i>${sub}</i>`;
   }
 
+  if (delivery) {
+    const colLabel = delivery === "EXW" ? "EXW $/t" : `${delivery} $/t`;
+    rows.push(`${ltr}${"Pack".padEnd(7)} │ ${colLabel.padStart(10)}`);
+    rows.push(`${ltr}────────┼───────────`);
+    for (const r of target) {
+      rows.push(`${ltr}${packShort(r.pack).padEnd(7)} │ ${(r.isValid ? fmtNum(termPriceM2(r, delivery)) : "—").padStart(10)}`);
+    }
+    const sub = lang === "en" ? "USD / Ton  ·  Export" : "USD / طن  ·  تصدير مباشر";
+    return `${head}\n<blockquote><pre>${escHtml(rows.join("\n"))}</pre></blockquote>\n<i>${sub}</i>`;
+  }
+
+  // Mobile-friendly 2x2 grid per pack (max 23 chars/line — zero wrapping on Android/iOS)
+  const blocks = target.map((r) => {
+    const pl = packShort(r.pack);
+    if (!r.isValid) {
+      return `📦 <b>${escHtml(pl)}</b>\n<blockquote><pre>${ltr}${lang === "en" ? "Unavailable" : "غير متاح"}</pre></blockquote>`;
+    }
+    const f = fmtNum(termPriceM2(r, "FOB"), 0).padStart(5);
+    const e = fmtNum(termPriceM2(r, "EXW"), 0).padStart(5);
+    const r1 = fmtNum(termPriceM2(r, "CFR"), 0).padStart(5);
+    const c1 = fmtNum(termPriceM2(r, "CIF"), 0).padStart(5);
+    const grid = `${ltr}FOB ${f} │ EXW ${e}\n${ltr}CFR ${r1} │ CIF ${c1}`;
+    return `📦 <b>${escHtml(pl)}</b>\n<blockquote><pre>${escHtml(grid)}</pre></blockquote>`;
+  });
+
   const sub = lang === "en" ? "USD / Ton  ·  Export" : "USD / طن  ·  تصدير مباشر";
-  return `${head}\n<blockquote><pre>${escHtml(rows.join("\n"))}</pre></blockquote>\n<i>${sub}</i>`;
+  return `${head}\n\n${blocks.join("\n")}\n<i>${sub}</i>`;
 }
 
 /** Admin internal breakdown table (full cost, margins, market, FX, version). */
