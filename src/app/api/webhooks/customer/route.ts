@@ -199,6 +199,10 @@ function buildCustomerBot(token: string) {
     });
   });
 
+  bot.catch((err) => {
+    console.error("[customer-bot] error:", err.error);
+  });
+
   // Unused imports kept ready for member cart/watch extensions
   void and;
   void eq;

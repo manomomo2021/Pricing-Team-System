@@ -276,6 +276,10 @@ function buildQuoteBot(token: string) {
     }
   });
 
+  bot.catch((err) => {
+    console.error("[quote-bot] error:", err.error);
+  });
+
   return bot;
 }
 

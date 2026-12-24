@@ -266,6 +266,10 @@ function buildAdminBot(token: string) {
     await ctx.editMessageText(res.message);
   });
 
+  bot.catch((err) => {
+    console.error("[admin-bot] error:", err.error);
+  });
+
   return bot;
 }
 
