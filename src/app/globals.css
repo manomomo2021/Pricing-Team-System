@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+:root {
+  --bg-1: #04130f;
+  --bg-2: #07221b;
+  --glass: rgba(255, 255, 255, 0.065);
+  --border: rgba(255, 255, 255, 0.13);
+  --border-glow: rgba(52, 211, 153, 0.45);
+  --text: #f3faf7;
+  --muted: rgba(230, 245, 239, 0.66);
+  --accent: #34d399;
+}
+
+html,
+body {
+  background-color: var(--bg-1);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+}
