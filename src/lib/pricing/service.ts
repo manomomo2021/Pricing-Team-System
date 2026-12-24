@@ -167,9 +167,10 @@ export async function runChanges(
   }
 
   // Persist version snapshot
+  const versionStatus = audit.decision === "approved" ? "published" : "pending";
   await db.insert(schema.pricingVersions).values({
     versionCode,
-    status: audit.decision,
+    status: versionStatus,
     fxRate: nextCtrl.fxRate,
     margin1: nextCtrl.margin1,
     margin2: nextCtrl.margin2,
