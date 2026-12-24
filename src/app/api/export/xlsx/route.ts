@@ -38,6 +38,7 @@ export async function GET(req: NextRequest) {
     "المفتاح", "Item", "الصنف", "العبوة", "الحالة",
     "الخام (EGP)", "التصنيع (EGP)", "التعبئة (EGP)", "التخزين (EGP)", "الإجمالي (EGP)",
     "مصاريف FOB ($)", "FOB 10%", "FOB 15%", "EXW 10%", "EXW 15%",
+    "CFR 10%", "CFR 15%", "CIF 10%", "CIF 15%",
     "سوق من", "سوق إلى", "النسخة",
   ]);
   ml.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
       r.productKey, r.itemNameEn, r.itemNameAr, r.packLabelAr, r.isValid ? "OK" : "⚠ غير متاح",
       r.rawCost, r.mfgCost, r.packagingCost, r.storageCost, r.totalEgp,
       r.fobFeeUsd, r.fobM1, r.fobM2, r.exwM1, r.exwM2,
+      r.cfrM1 ?? null, r.cfrM2 ?? null, r.cifM1 ?? null, r.cifM2 ?? null,
       r.mktLow, r.mktHigh, ctrl.currentVersion,
     ]);
   }

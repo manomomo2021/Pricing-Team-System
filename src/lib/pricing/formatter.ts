@@ -1,6 +1,6 @@
-import { PACK_ORDER } from "../config";
+import { PACK_ORDER, PRICING_CONFIG } from "../config";
 import { cleanItemAr, itemIdentity } from "./arabic";
-import type { ControlValues, ProductRecord } from "./types";
+import type { ControlValues, DeliveryTerm, ProductRecord } from "./types";
 
 const EMOJI_RULES: Array<[string, string]> = [
   ["broccoli", "🥦"], ["strawberr", "🍓"], ["carrot", "🥕"], ["corn", "🌽"], ["mango", "🥭"],
@@ -41,11 +41,27 @@ function packShort(pack: string): string {
   return ({ "400g": "400 g", "1kg": "1 kg", "2.5kg": "2.5 kg", bulk: "10 kg" } as Record<string, string>)[pack] ?? pack;
 }
 
+function termPriceM2(r: ProductRecord, term: DeliveryTerm): number | null {
+  if (!r.isValid) return null;
+  if (term === "EXW") return r.exwM2;
+  if (term === "FOB") return r.fobM2;
+  if (term === "CFR") return r.cfrM2 ?? (r.fobM2 !== null ? r.fobM2 + PRICING_CONFIG.incoterms.cfrFeeUsd : null);
+  return r.cifM2 ?? (r.fobM2 !== null ? r.fobM2 + PRICING_CONFIG.incoterms.cifFeeUsd : null);
+}
+
+function termPriceM1(r: ProductRecord, term: DeliveryTerm): number | null {
+  if (!r.isValid) return null;
+  if (term === "EXW") return r.exwM1;
+  if (term === "FOB") return r.fobM1;
+  if (term === "CFR") return r.cfrM1 ?? (r.fobM1 !== null ? r.fobM1 + PRICING_CONFIG.incoterms.cfrFeeUsd : null);
+  return r.cifM1 ?? (r.fobM1 !== null ? r.fobM1 + PRICING_CONFIG.incoterms.cifFeeUsd : null);
+}
+
 /** Customer-facing LTR-locked <pre> product card (15% price ONLY — never cost/margin/market/FX). */
 export function formatCustomerCard(
   records: ProductRecord[],
   pack: string | null,
-  delivery: "FOB" | "EXW" | null,
+  delivery: DeliveryTerm | null,
   lang: "ar" | "en" = "ar"
 ): string {
   const sorted = [...records].sort((a, b) => (PACK_ORDER[a.pack] ?? 9) - (PACK_ORDER[b.pack] ?? 9));
@@ -78,29 +94,32 @@ export function formatCustomerCard(
     }
     rows.push(`${ltr}${"Pack".padEnd(8)} │ ${pl.padStart(10)}`);
     rows.push(`${ltr}─────────┼───────────`);
-    if (delivery !== "EXW") rows.push(`${ltr}${"FOB".padEnd(8)} │ ${(fmtNum(r.fobM2) + " $").padStart(10)}`);
-    if (delivery !== "FOB") rows.push(`${ltr}${"EX WORK".padEnd(8)} │ ${(fmtNum(r.exwM2) + " $").padStart(10)}`);
+    const terms: Array<[DeliveryTerm, string]> = [
+      ["FOB", "FOB"],
+      ["EXW", "EX WORK"],
+      ["CFR", "CFR"],
+      ["CIF", "CIF"],
+    ];
+    for (const [code, label] of terms) {
+      if (delivery && delivery !== code) continue;
+      rows.push(`${ltr}${label.padEnd(8)} │ ${(fmtNum(termPriceM2(r, code)) + " $").padStart(10)}`);
+    }
+  } else if (delivery) {
+    const colLabel = delivery === "EXW" ? "EXW $/t" : `${delivery} $/t`;
+    rows.push(`${ltr}${"Pack".padEnd(8)} │ ${colLabel.padStart(10)}`);
+    rows.push(`${ltr}─────────┼───────────`);
+    for (const r of target) {
+      rows.push(`${ltr}${packShort(r.pack).padEnd(8)} │ ${(r.isValid ? fmtNum(termPriceM2(r, delivery)) : "—").padStart(10)}`);
+    }
   } else {
-    if (delivery === "FOB") {
-      rows.push(`${ltr}${"Pack".padEnd(8)} │ ${"FOB $/t".padStart(10)}`);
-      rows.push(`${ltr}─────────┼───────────`);
-      for (const r of target) {
-        rows.push(`${ltr}${packShort(r.pack).padEnd(8)} │ ${(r.isValid ? fmtNum(r.fobM2) : "—").padStart(10)}`);
-      }
-    } else if (delivery === "EXW") {
-      rows.push(`${ltr}${"Pack".padEnd(8)} │ ${"EXW $/t".padStart(10)}`);
-      rows.push(`${ltr}─────────┼───────────`);
-      for (const r of target) {
-        rows.push(`${ltr}${packShort(r.pack).padEnd(8)} │ ${(r.isValid ? fmtNum(r.exwM2) : "—").padStart(10)}`);
-      }
-    } else {
-      rows.push(`${ltr}${"Pack".padEnd(7)} │ ${"FOB $".padStart(8)} │ ${"EXW $".padStart(8)}`);
-      rows.push(`${ltr}────────┼──────────┼─────────`);
-      for (const r of target) {
-        const f = r.isValid ? fmtNum(r.fobM2) : "—";
-        const e = r.isValid ? fmtNum(r.exwM2) : "—";
-        rows.push(`${ltr}${packShort(r.pack).padEnd(7)} │ ${f.padStart(8)} │ ${e.padStart(8)}`);
-      }
+    rows.push(`${ltr}${"Pack".padEnd(6)} │ ${"FOB".padStart(7)} │ ${"EXW".padStart(7)} │ ${"CFR".padStart(7)} │ ${"CIF".padStart(7)}`);
+    rows.push(`${ltr}───────┼─────────┼─────────┼─────────┼────────`);
+    for (const r of target) {
+      const f = r.isValid ? fmtNum(termPriceM2(r, "FOB"), 0) : "—";
+      const e = r.isValid ? fmtNum(termPriceM2(r, "EXW"), 0) : "—";
+      const r1 = r.isValid ? fmtNum(termPriceM2(r, "CFR"), 0) : "—";
+      const c1 = r.isValid ? fmtNum(termPriceM2(r, "CIF"), 0) : "—";
+      rows.push(`${ltr}${packShort(r.pack).padEnd(6)} │ ${f.padStart(7)} │ ${e.padStart(7)} │ ${r1.padStart(7)} │ ${c1.padStart(7)}`);
     }
   }
 
@@ -138,6 +157,10 @@ export function formatAdminBreakdown(records: ProductRecord[], ctrl: ControlValu
         `${ltr}${("FOB " + m2Pct).padEnd(10)} │ ${(fmtNum(r.fobM2) + " $").padStart(11)}`,
         `${ltr}${("EXW " + m1Pct).padEnd(10)} │ ${(fmtNum(r.exwM1) + " $").padStart(11)}`,
         `${ltr}${("EXW " + m2Pct).padEnd(10)} │ ${(fmtNum(r.exwM2) + " $").padStart(11)}`,
+        `${ltr}${("CFR " + m1Pct).padEnd(10)} │ ${(fmtNum(termPriceM1(r, "CFR")) + " $").padStart(11)}`,
+        `${ltr}${("CFR " + m2Pct).padEnd(10)} │ ${(fmtNum(termPriceM2(r, "CFR")) + " $").padStart(11)}`,
+        `${ltr}${("CIF " + m1Pct).padEnd(10)} │ ${(fmtNum(termPriceM1(r, "CIF")) + " $").padStart(11)}`,
+        `${ltr}${("CIF " + m2Pct).padEnd(10)} │ ${(fmtNum(termPriceM2(r, "CIF")) + " $").padStart(11)}`,
       ];
       const mkt = r.mktLow !== null && r.mktHigh !== null ? `${fmtNum(r.mktLow, 0)}–${fmtNum(r.mktHigh, 0)} $` : "—";
       return `${head}\n<blockquote><pre>${escHtml(rows.join("\n"))}</pre></blockquote>\n<i>السوق: ${mkt} · الصرف: ${fmtNum(ctrl.fxRate)} · ${escHtml(ctrl.currentVersion)}</i>`;

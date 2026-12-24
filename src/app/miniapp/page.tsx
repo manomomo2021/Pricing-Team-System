@@ -8,7 +8,7 @@ interface PublicProduct {
   ar: string;
   emoji: string;
   category: "vegetables" | "fruits" | "specialty";
-  packs: Record<string, { FOB: number | null; EXW: number | null }>;
+  packs: Record<string, { FOB: number | null; EXW: number | null; CFR: number | null; CIF: number | null }>;
 }
 
 const PACK_AR: Record<string, string> = { "400g": "400 جم", "1kg": "1 كيلو", "2.5kg": "2.5 كيلو", bulk: "بالك 10ك" };
@@ -18,7 +18,7 @@ export default function MiniAppPage() {
   const [products, setProducts] = useState<PublicProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [lang, setLang] = useState<"ar" | "en">("ar");
-  const [basis, setBasis] = useState<"FOB" | "EXW">("FOB");
+  const [basis, setBasis] = useState<"FOB" | "EXW" | "CFR" | "CIF">("FOB");
   const [cat, setCat] = useState<"all" | "vegetables" | "fruits" | "specialty">("all");
   const [query, setQuery] = useState("");
   const [selectedPack, setSelectedPack] = useState<Record<string, string>>({});
@@ -92,18 +92,18 @@ export default function MiniAppPage() {
           className="w-full rounded-2xl border border-white/15 bg-white/5 backdrop-blur-xl px-4 py-3 text-sm outline-none focus:border-emerald-400/50"
         />
 
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/15 bg-white/5 p-1">
-          {(["FOB", "EXW"] as const).map((b) => (
+        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/15 bg-white/5 p-1">
+          {(["FOB", "EXW", "CFR", "CIF"] as const).map((b) => (
             <button
               key={b}
               onClick={() => setBasis(b)}
-              className={`rounded-xl py-2 text-xs font-bold transition ${
+              className={`rounded-xl py-2 text-[11px] font-bold transition ${
                 basis === b
                   ? "bg-emerald-400/25 border border-emerald-300/50 text-white"
                   : "text-emerald-100/60"
               }`}
             >
-              {b === "FOB" ? "💎 FOB" : "🏭 EX WORK"}
+              {b === "EXW" ? "🏭 EXW" : b === "FOB" ? "💎 FOB" : b === "CFR" ? "🚢 CFR" : "🛡️ CIF"}
             </button>
           ))}
         </div>
@@ -160,7 +160,7 @@ export default function MiniAppPage() {
                         {price != null ? `$${fmt(price)}` : isAr ? "غير متاح" : "N/A"}
                       </div>
                       <div className="text-[10px] text-emerald-100/60">
-                        {basis === "EXW" ? "EX WORK" : "FOB"} {price != null ? (isAr ? "/ طن" : "/ ton") : ""}
+                        {basis === "EXW" ? "EX WORK" : basis} {price != null ? (isAr ? "/ طن" : "/ ton") : ""}
                       </div>
                     </div>
                   </div>
@@ -183,7 +183,7 @@ export default function MiniAppPage() {
 
                   <button
                     onClick={() => {
-                      const txt = `${p.en} (${pk}) — ${basis === "EXW" ? "EX WORK" : "FOB"}: ${price != null ? `$${fmt(price)}/ton` : "N/A"}`;
+                      const txt = `${p.en} (${pk}) — ${basis === "EXW" ? "EX WORK" : basis}: ${price != null ? `$${fmt(price)}/ton` : "N/A"}`;
                       navigator.clipboard?.writeText(txt).catch(() => {});
                       showToast(isAr ? "✅ تم نسخ السعر" : "✅ Price copied");
                     }}

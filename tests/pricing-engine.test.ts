@@ -191,6 +191,10 @@ describe("Pricing Engine parity", () => {
     expect(b.fobM2).toBeCloseTo(735.49, 1);
     expect(b.exwM1).toBeCloseTo(b.fobM1! - b.fobFeeUsd!, 4);
     expect(b.exwM2).toBeCloseTo(b.fobM2! - b.fobFeeUsd!, 4);
+    expect(b.cfrM1).toBeCloseTo(b.fobM1! + 125, 4);
+    expect(b.cfrM2).toBeCloseTo(b.fobM2! + 125, 4);
+    expect(b.cifM1).toBeCloseTo(b.fobM1! + 130, 4);
+    expect(b.cifM2).toBeCloseTo(b.fobM2! + 130, 4);
   });
 
   it("never exposes misleading FOB-only prices for invalid/missing rows", () => {
@@ -238,9 +242,13 @@ describe("Arabic matcher & ambiguity protection", () => {
     expect(chosen?.records[0].itemNameEn).toBe("Broccoli");
   });
 
-  it("detects FOB and EX WORK delivery terms", () => {
+  it("detects FOB, EX WORK, CFR, and CIF delivery terms", () => {
     expect(parseQuery("بروكلي 2.5 ex work").delivery).toBe("EXW");
     expect(parseQuery("بروكلي 2.5 fob").delivery).toBe("FOB");
+    expect(parseQuery("بروكلي 2.5 cfr").delivery).toBe("CFR");
+    expect(parseQuery("بروكلي 2.5 cif").delivery).toBe("CIF");
+    expect(parseQuery("بروكلي 2.5 سي اف ار").delivery).toBe("CFR");
+    expect(parseQuery("بروكلي 2.5 سي اي اف").delivery).toBe("CIF");
   });
 
   it("refuses ambiguous edits instead of guessing", () => {

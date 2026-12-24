@@ -3,6 +3,10 @@ import type { PackCode, UserRole } from "@/db/schema";
 export const PRICING_CONFIG = {
   timezone: "Africa/Cairo",
   versionBase: "12",
+  incoterms: {
+    cfrFeeUsd: 125,
+    cifFeeUsd: 130,
+  },
   packs: [
     { code: "400g" as PackCode, labelAr: "400 جرام", labelEn: "400 g", shortAr: "400 جم", pacW: 0.4, pacNo: 20, carW: 8, defaultCartonQu: 125 },
     { code: "1kg" as PackCode, labelAr: "1 كيلو", labelEn: "1 kg", shortAr: "1 كيلو", pacW: 1.0, pacNo: 10, carW: 10, defaultCartonQu: 100 },

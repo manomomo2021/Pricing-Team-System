@@ -21,7 +21,7 @@ const NOISE_WORDS = new Set([
   "please", "pls", "hello", "hi", "hey", "dear", "thanks", "thank", "available", "have",
   "كجم", "كيلو", "ك", "kg", "kgs", "kilo", "kilos", "kilogram", "kilograms",
   "g", "gr", "gm", "gram", "grams", "جرام", "جم", "غرام",
-  "fob", "eob", "exw", "ex", "work", "works", "فوب", "اكس", "ايكس", "وورك", "تصدير",
+  "fob", "eob", "exw", "ex", "work", "works", "cfr", "cif", "فوب", "اكس", "ايكس", "وورك", "تصدير", "سي", "اف", "اي", "ار",
   "pack", "packing", "size", "sizes", "weight", "export",
 ]);
 
@@ -32,8 +32,10 @@ export const PACK_PATTERNS: Array<[PackCode, RegExp]> = [
   ["1kg", /(?<![\d.])1(?![\d.]\d)\s*(?:كيلو|كجم|ك|kg)?(?!\d)|(?<!\w)كيلو(?:\s*واحد)?(?!\w)|واحد\s*كيلو/i],
 ];
 
-export const DELIVERY_PATTERNS: Array<["EXW" | "FOB", RegExp]> = [
+export const DELIVERY_PATTERNS: Array<["EXW" | "FOB" | "CFR" | "CIF", RegExp]> = [
   ["EXW", /ex\s*-?\s*works?|exw|اكس\s*-?\s*وورك|ايكس\s*-?\s*وورك|اكسورك|من\s*المصنع|ارضيه\s*المصنع/i],
+  ["CIF", /(?<!\w)cif(?!\w)|سي\s*اي\s*اف/i],
+  ["CFR", /(?<!\w)cfr(?!\w)|(?<!\w)cnf(?!\w)|سي\s*اف\s*ار/i],
   ["FOB", /fob|eob|فوب/i],
 ];
 
@@ -140,7 +142,7 @@ export function scoreTokens(queryTokens: string[], variant: string[]): number {
 export interface ParsedQuery {
   itemText: string;
   pack: PackCode | null;
-  delivery: "FOB" | "EXW" | null;
+  delivery: "FOB" | "EXW" | "CFR" | "CIF" | null;
   raw: string;
 }
 
@@ -155,7 +157,7 @@ export function parseQuery(text: string): ParsedQuery {
       break;
     }
   }
-  let delivery: "FOB" | "EXW" | null = null;
+  let delivery: "FOB" | "EXW" | "CFR" | "CIF" | null = null;
   for (const [code, pat] of DELIVERY_PATTERNS) {
     const m = n.match(pat);
     if (m && m.index !== undefined) {

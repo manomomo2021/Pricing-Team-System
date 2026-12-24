@@ -1,3 +1,4 @@
+import { PRICING_CONFIG } from "../config";
 import type { ControlValues, ProductRecord } from "./types";
 
 /**
@@ -44,6 +45,10 @@ export function recalculateProducts(
         fobM2: null,
         exwM1: null,
         exwM2: null,
+        cfrM1: null,
+        cfrM2: null,
+        cifM1: null,
+        cifM2: null,
         isValid: false,
         issues,
       };
@@ -58,6 +63,7 @@ export function recalculateProducts(
     const fobFeeUsd = feeEgp / ctrl.fxRate;
     const fobM1 = (totalEgp * (1 + ctrl.margin1)) / ctrl.fxRate + fobFeeUsd;
     const fobM2 = (totalEgp * (1 + ctrl.margin2)) / ctrl.fxRate + fobFeeUsd;
+    const { cfrFeeUsd, cifFeeUsd } = PRICING_CONFIG.incoterms;
     return {
       ...rec,
       totalEgp,
@@ -66,6 +72,10 @@ export function recalculateProducts(
       fobM2,
       exwM1: fobM1 - fobFeeUsd,
       exwM2: fobM2 - fobFeeUsd,
+      cfrM1: fobM1 + cfrFeeUsd,
+      cfrM2: fobM2 + cfrFeeUsd,
+      cifM1: fobM1 + cifFeeUsd,
+      cifM2: fobM2 + cifFeeUsd,
       isValid: true,
       issues: [],
     };
@@ -105,6 +115,10 @@ export function recalculateProducts(
         fobM2: null,
         exwM1: null,
         exwM2: null,
+        cfrM1: null,
+        cfrM2: null,
+        cifM1: null,
+        cifM2: null,
         isValid: false,
         issues: mixIssues,
       });

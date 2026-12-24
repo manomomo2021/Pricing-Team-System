@@ -132,7 +132,7 @@ export const quotations = pgTable("quotations", {
   id: serial("id").primaryKey(),
   quoteCode: text("quote_code").notNull().unique(),
   customerName: text("customer_name").notNull(),
-  delivery: text("delivery").$type<"FOB" | "EXW">().notNull().default("FOB"),
+  delivery: text("delivery").$type<"FOB" | "EXW" | "CFR" | "CIF">().notNull().default("FOB"),
   itemsJson: jsonb("items_json").notNull(),
   totalUsd: doublePrecision("total_usd").notNull().default(0),
   versionCode: text("version_code").notNull().default(""),
@@ -148,7 +148,7 @@ export const usersRoles = pgTable("users_roles", {
   role: text("role").$type<UserRole>().notNull().default("staff"),
   accessStatus: text("access_status").$type<MemberStatus>().notNull().default("pending"),
   lang: text("lang").$type<"ar" | "en">().notNull().default("ar"),
-  preferredBasis: text("preferred_basis").$type<"FOB" | "EXW">().notNull().default("FOB"),
+  preferredBasis: text("preferred_basis").$type<"FOB" | "EXW" | "CFR" | "CIF">().notNull().default("FOB"),
   requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

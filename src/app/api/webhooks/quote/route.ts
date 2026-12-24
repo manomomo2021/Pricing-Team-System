@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { PackCode } from "@/db/schema";
 import { generateQuotationPdfBuffer, type QuotePdfRow } from "@/lib/pdf/quotation-pdf";
+import { PRICING_CONFIG } from "@/lib/config";
 import { findItems, normalize, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { escHtml } from "@/lib/pricing/formatter";
 import { getControl, getPublishedProducts, getUserRole } from "@/lib/pricing/service";
@@ -66,6 +67,9 @@ function buildQuoteBot(token: string) {
       .text("💎 FOB", "qw:del:FOB")
       .text("🏭 EX WORK", "qw:del:EXW")
       .row()
+      .text("🚢 CFR (+$125)", "qw:del:CFR")
+      .text("🛡️ CIF (+$130)", "qw:del:CIF")
+      .row()
       .text("➕ إضافة منتجات أخرى", "qw:more")
       .text("✕ إلغاء", "qw:cancel");
 
@@ -116,9 +120,17 @@ function buildQuoteBot(token: string) {
     );
   });
 
-  bot.callbackQuery(/^qw:del:(FOB|EXW)$/, async (ctx) => {
+  bot.callbackQuery(/^qw:del:(FOB|EXW|CFR|CIF)$/, async (ctx) => {
     await ctx.answerCallbackQuery("⏳ جاري تجهيز PDF...");
-    const delivery = ctx.match[1] as "FOB" | "EXW";
+    const delivery = ctx.match[1] as "FOB" | "EXW" | "CFR" | "CIF";
+    const { cfrFeeUsd, cifFeeUsd } = PRICING_CONFIG.incoterms;
+    const priceFor = (r: { fobM2: number | null; exwM2: number | null; cfrM2?: number | null; cifM2?: number | null }) => {
+      if (delivery === "EXW") return r.exwM2;
+      if (delivery === "CFR") return r.cfrM2 ?? (r.fobM2 !== null ? r.fobM2 + cfrFeeUsd : null);
+      if (delivery === "CIF") return r.cifM2 ?? (r.fobM2 !== null ? r.fobM2 + cifFeeUsd : null);
+      return r.fobM2;
+    };
+    const deliveryLabel = delivery === "EXW" ? "EX WORK" : delivery;
     const uid = ctx.from.id;
     const sess = await getSession(uid);
     if (!sess || !sess.state.items.length) {
@@ -134,7 +146,7 @@ function buildQuoteBot(token: string) {
         (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
       );
       if (!rec) continue;
-      const price = delivery === "EXW" ? rec.exwM2 : rec.fobM2;
+      const price = priceFor(rec);
       if (price === null) continue;
 
       let mixItems: QuotePdfRow["mixItems"];
@@ -142,7 +154,7 @@ function buildQuoteBot(token: string) {
         mixItems = rec.mixFormula
           .map((c) => {
             const ing = byKey.get(c.productKey);
-            const ip = ing && ing.isValid ? (delivery === "EXW" ? ing.exwM2 : ing.fobM2) : null;
+            const ip = ing && ing.isValid ? priceFor(ing) : null;
             return ing && ip !== null ? { name: ing.itemNameEn, pct: c.pct, priceUsdTon: ip } : null;
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -178,7 +190,7 @@ function buildQuoteBot(token: string) {
     await clearSession(uid);
     const safeName = sess.state.customer.replace(/[^A-Za-z0-9_\-\u0600-\u06ff]+/g, "_").slice(0, 40) || "customer";
     await ctx.replyWithDocument(new InputFile(pdfBuffer, `Quotation_${safeName}.pdf`), {
-      caption: `📄 عرض سعر ${delivery === "EXW" ? "EX WORK" : "FOB"} للعميل: ${sess.state.customer} (${rows.length} صنف)`,
+      caption: `📄 عرض سعر ${deliveryLabel} للعميل: ${sess.state.customer} (${rows.length} صنف)`,
       reply_markup: newKb(),
     });
   });

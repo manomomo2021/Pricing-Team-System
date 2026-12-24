@@ -135,7 +135,7 @@ function buildCustomerBot(token: string) {
     const card = formatCustomerCard(
       itemRecs,
       pk === "all" ? null : (pk as PackCode),
-      delCode === "both" ? null : (delCode as "FOB" | "EXW"),
+      delCode === "both" ? null : (delCode as "FOB" | "EXW" | "CFR" | "CIF"),
       "ar"
     );
     const kb = new InlineKeyboard();
@@ -150,7 +150,11 @@ function buildCustomerBot(token: string) {
     }
     kb.text(`${delCode === "FOB" ? "● " : ""}FOB`, `p:${pid}:${pk}:FOB`)
       .text(`${delCode === "EXW" ? "● " : ""}EX WORK`, `p:${pid}:${pk}:EXW`)
-      .text(`${delCode === "both" ? "● " : ""}الاثنين`, `p:${pid}:${pk}:both`)
+      .row()
+      .text(`${delCode === "CFR" ? "● " : ""}CFR`, `p:${pid}:${pk}:CFR`)
+      .text(`${delCode === "CIF" ? "● " : ""}CIF`, `p:${pid}:${pk}:CIF`)
+      .row()
+      .text(`${delCode === "both" ? "● " : ""}الكل (4 أسعار)`, `p:${pid}:${pk}:both`)
       .row()
       .text(`${pk === "all" ? "● " : ""}◈ كل الأوزان`, `p:${pid}:all:${delCode}`)
       .row()

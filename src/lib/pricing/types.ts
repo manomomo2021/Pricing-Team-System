@@ -1,5 +1,7 @@
 import type { MixComponent, PackCode } from "@/db/schema";
 
+export type DeliveryTerm = "FOB" | "EXW" | "CFR" | "CIF";
+
 export interface ControlValues {
   fxRate: number;
   margin1: number;
@@ -29,6 +31,10 @@ export interface ProductRecord {
   fobM2: number | null;
   exwM1: number | null;
   exwM2: number | null;
+  cfrM1?: number | null;
+  cfrM2?: number | null;
+  cifM1?: number | null;
+  cifM2?: number | null;
   mixFormula: MixComponent[] | null;
   isValid: boolean;
   issues: string[];

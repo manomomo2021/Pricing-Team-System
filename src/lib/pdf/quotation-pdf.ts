@@ -79,7 +79,7 @@ function loadArabicFontBytes(): Uint8Array | null {
 
 export async function generateQuotationPdfBuffer(params: {
   customer: string;
-  delivery: "FOB" | "EXW";
+  delivery: "FOB" | "EXW" | "CFR" | "CIF";
   rows: QuotePdfRow[];
   dateStr?: string;
 }): Promise<Buffer> {
@@ -106,7 +106,14 @@ export async function generateQuotationPdfBuffer(params: {
   const dateStr =
     params.dateStr ??
     new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo" }).format(new Date());
-  const deliveryLabel = params.delivery === "EXW" ? "EX WORK" : "FOB";
+  const deliveryLabel =
+    params.delivery === "EXW"
+      ? "EX WORK"
+      : params.delivery === "CFR"
+        ? "CFR"
+        : params.delivery === "CIF"
+          ? "CIF"
+          : "FOB";
 
   const colX = [34, 62, 228, 274, 322, 366, 422, 479, 551];
   const rowH = 22;
