@@ -27,6 +27,19 @@ function resolveTargetRecords(
   pack: PackCode | "all",
   records: ProductRecord[]
 ): ProductRecord[] {
+  // Exact itemNameEn match first (so button selections with parentheses like
+  // "Mixed Vegetables (Sweet Peas)" vs "Mixed vegetables (4 varieties)" never collide).
+  const exactLow = text.trim().toLowerCase();
+  const exactMatches = records.filter((r) => r.itemNameEn.trim().toLowerCase() === exactLow);
+  if (exactMatches.length > 0) {
+    const filtered =
+      pack === "all" ? exactMatches : exactMatches.filter((r) => r.pack === pack);
+    if (!filtered.length) {
+      throw new ChangeError(`لا توجد عبوة '${pack}' للصنف '${text}'`);
+    }
+    return filtered;
+  }
+
   const q = parseQuery(text);
   const { chosen, candidates } = pickItem(findItems(q.itemText || text, records));
   if (!chosen) {
