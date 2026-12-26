@@ -116,6 +116,26 @@ export function applyPricingChanges(
         break;
       }
 
+      case "packaging_pack": {
+        if (!(ch.value >= 0 && ch.value < 200_000)) {
+          throw new ChangeError(`قيمة تكلفة التعبئة غير منطقية: ${ch.value}`);
+        }
+        const packDef = PACK_MAP.get(ch.pack);
+        if (!packDef) throw new ChangeError(`عبوة غير صالحة: ${ch.pack}`);
+        let count = 0;
+        let sampleOld: number | null = null;
+        for (const r of working) {
+          if (r.pack !== ch.pack) continue;
+          if (sampleOld === null && r.packagingCost !== null) sampleOld = r.packagingCost;
+          r.packagingCost = ch.value;
+          r.issues = r.issues.filter((i) => !i.includes("تكلفة التعبئة"));
+          count++;
+        }
+        if (!count) throw new ChangeError(`لا توجد أصناف في عبوة ${packDef.labelAr}`);
+        applied.push(`تكلفة التعبئة [${packDef.labelAr}] (${count} صنف): ${sampleOld ?? "—"} → ${ch.value} جنيه/طن`);
+        break;
+      }
+
       case "cost_set":
       case "cost_pct": {
         const targets = resolveTargetRecords(ch.item, ch.pack, working);

@@ -199,20 +199,21 @@ function buildAdminBot(token: string) {
       .text("🏭 التصنيع", "aw:pick:mfg:0")
       .row()
       .text("❄️ التخزين", "aw:pick:storage:0")
+      .text("📦 التعبئة", "aw:pkg")
+      .row()
       .text("📈 الهوامش", "aw:margin")
-      .row()
       .text("🔎 تفصيل صنف", "aw:pick:show:0")
+      .row()
       .text("⏸ المعلّقات", "aw:pending")
-      .row()
       .text("⚠️ المشاكل", "aw:issues")
+      .row()
       .text("📝 التعديلات", "aw:log")
-      .row()
       .text("✏️ تعديل اسم صنف", "aw:pick:rename:0")
-      .text("🥗 نسب الخلطات", "aw:pick:mix:0")
       .row()
-      .text("📥 تنزيل Excel", "aw:excel")
+      .text("🥗 نسب الخلطات", "aw:pick:mix:0")
       .text("🔍 فحص الدولار", "aw:fxcheck")
       .row()
+      .text("📥 تنزيل Excel", "aw:excel")
       .text("➕ إضافة منتج جديد", "aw:add");
 
   const dashboardText = async () => {
@@ -518,6 +519,49 @@ function buildAdminBot(token: string) {
     await safeEdit(
       ctx,
       `🚢 <b>تعديل مصاريف FOB</b>\n<blockquote>القيمة الحالية: <code>${fmtNum(ctrl.fobExpensesEgp, 0)}</code> جنيه/طن\n\nاكتب مصاريف FOB الجديدة بالجنيه/طن (مثال: <code>2800</code>):</blockquote>`,
+      backKb()
+    );
+  });
+
+  bot.callbackQuery("aw:pkg", async (ctx) => {
+    const uid = ctx.from.id;
+    if (!hasPermission("cost", await getUserRole(uid))) {
+      await safeAnswer(ctx, "⛔ ليس لديك صلاحية", true);
+      return;
+    }
+    await safeAnswer(ctx);
+    const kb = new InlineKeyboard()
+      .text("400 جم", "aw:pkg:400g")
+      .text("1 كيلو", "aw:pkg:1kg")
+      .row()
+      .text("2.5 كيلو", "aw:pkg:2.5kg")
+      .text("بالك 10ك", "aw:pkg:bulk")
+      .row()
+      .text("‹ رجوع للوحة التحكم", "aw:home");
+    await safeEdit(
+      ctx,
+      "📦 <b>تحديث تكلفة التعبئة (لكل الأصناف)</b>\n<blockquote>اختر العبوة التي تريد تحديث تكلفة تعبئتها لجميع الأصناف:</blockquote>",
+      kb
+    );
+  });
+
+  bot.callbackQuery(/^aw:pkg:(400g|1kg|2\.5kg|bulk)$/, async (ctx) => {
+    const uid = ctx.from.id;
+    if (!hasPermission("cost", await getUserRole(uid))) {
+      await safeAnswer(ctx, "⛔ ليس لديك صلاحية", true);
+      return;
+    }
+    await safeAnswer(ctx);
+    const pack = ctx.match[1] as PackCode;
+    const recs = await getPublishedProducts();
+    const sample = recs.find((r) => r.pack === pack && r.packagingCost !== null);
+    await setSession(uid, { mode: "pkg_pack", pack });
+    await safeEdit(
+      ctx,
+      `📦 <b>تكلفة التعبئة — ${PACK_AR[pack]}</b>\n` +
+        `<blockquote>القيمة الحالية: <code>${fmtNum(sample?.packagingCost ?? null, 2)}</code> جنيه/طن\n\n` +
+        "اكتب تكلفة التعبئة الجديدة بالجنيه/طن (مثال: <code>5600</code>):\n" +
+        "<i>سيتم تطبيقها على جميع أصناف هذه العبوة وإعادة حساب كل الأسعار تلقائياً.</i></blockquote>",
       backKb()
     );
   });
@@ -883,6 +927,26 @@ function buildAdminBot(token: string) {
       }
       await clearSession(uid);
       const res = await runChanges([{ type: "fob_fee", value, reason: `تحديث FOB (${by})` }], by, "", false);
+      await ctx.reply(escHtml(res.message), {
+        parse_mode: "HTML",
+        reply_markup: res.decision === "held" ? heldKb() : backKb(),
+      });
+      return;
+    }
+
+    if (sess.mode === "pkg_pack" && sess.pack && sess.pack !== "all") {
+      const value = Number(text.replace(/,/g, ""));
+      if (!Number.isFinite(value) || value < 0) {
+        await ctx.reply("اكتب رقم صحيح (مثال: <code>5600</code>):", { parse_mode: "HTML", reply_markup: backKb() });
+        return;
+      }
+      await clearSession(uid);
+      const res = await runChanges(
+        [{ type: "packaging_pack", pack: sess.pack, value, reason: `تحديث تكلفة التعبئة ${PACK_AR[sess.pack]} إلى ${value} (${by})` }],
+        by,
+        "",
+        false
+      );
       await ctx.reply(escHtml(res.message), {
         parse_mode: "HTML",
         reply_markup: res.decision === "held" ? heldKb() : backKb(),

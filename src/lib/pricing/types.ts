@@ -74,6 +74,7 @@ export type PricingChange =
   | { type: "fx"; rate: number; reason?: string; requestedBy?: string }
   | { type: "margin"; which: 1 | 2; value: number; reason?: string; requestedBy?: string }
   | { type: "fob_fee"; value: number; reason?: string; requestedBy?: string }
+  | { type: "packaging_pack"; pack: PackCode; value: number; reason?: string; requestedBy?: string }
   | { type: "cost_set"; item: string; pack: PackCode | "all"; field: CostField; value: number; reason?: string; requestedBy?: string }
   | { type: "cost_pct"; item: string; pack: PackCode | "all"; field: CostField; pct: number; reason?: string; requestedBy?: string }
   | { type: "market"; item: string; pack: PackCode; low: number; high: number; source?: string; analyst?: string; reason?: string; requestedBy?: string }
