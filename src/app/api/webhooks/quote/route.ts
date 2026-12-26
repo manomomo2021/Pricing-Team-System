@@ -9,6 +9,7 @@ import { findItems, normalize, parseQuery, pickItem } from "@/lib/pricing/arabic
 import { escHtml } from "@/lib/pricing/formatter";
 import { getControl, getPublishedProducts, getUserRole } from "@/lib/pricing/service";
 import { verifyTelegramSecret } from "@/lib/telegram/verify";
+import { transcribeVoiceWithGemini } from "@/lib/telegram/voice";
 
 export const runtime = "nodejs";
 export const maxDuration = 10;
@@ -195,16 +196,20 @@ function buildQuoteBot(token: string) {
     });
   });
 
-  bot.on("message:text", async (ctx) => {
-    const uid = ctx.from.id;
-    if (!(await getUserRole(uid))) {
+  const handleQuoteText = async (
+    ctx: { from?: { id: number }; reply: (text: string, opts?: Record<string, unknown>) => Promise<unknown> },
+    rawText: string,
+    voicePrefix = ""
+  ) => {
+    const uid = ctx.from?.id;
+    if (!uid || !(await getUserRole(uid))) {
       await ctx.reply("⛔ غير مصرّح لك. ابعت /myid للمدير.");
       return;
     }
-    const text = ctx.message.text.trim();
+    const text = rawText.trim();
     if (TRIGGER_RE.test(text)) {
       await setSession(uid, "customer", { customer: "", items: [], skipped: [] });
-      await ctx.reply("📄 <b>إنشاء قائمة أسعار جديدة (PDF)</b>\n<blockquote>👤 <b>اكتب اسم العميل:</b></blockquote>", {
+      await ctx.reply(`${voicePrefix}📄 <b>إنشاء قائمة أسعار جديدة (PDF)</b>\n<blockquote>👤 <b>اكتب أو سجّل اسم العميل:</b></blockquote>`, {
         parse_mode: "HTML",
         reply_markup: cancelKb(),
       });
@@ -213,7 +218,7 @@ function buildQuoteBot(token: string) {
 
     const sess = await getSession(uid);
     if (!sess) {
-      await ctx.reply("اكتب <b>قائمة أسعار</b> لبدء عرض سعر PDF جديد.", {
+      await ctx.reply(`${voicePrefix}اكتب <b>قائمة أسعار</b> أو ابعت فويس لبدء عرض سعر PDF جديد.`, {
         parse_mode: "HTML",
         reply_markup: newKb(),
       });
@@ -224,7 +229,7 @@ function buildQuoteBot(token: string) {
       const customer = text.replace(/^(?:العميل|عميل|شركة|customer)\s*[:\-]?\s*/i, "").trim();
       await setSession(uid, "products", { ...sess.state, customer: customer || text });
       await ctx.reply(
-        `👤 <b>العميل:</b> ${escHtml(customer || text)}\n<blockquote>📦 <b>ابعت المنتجات الآن</b> (كل منتج في سطر مع الوزن):\n<code>بروكلي 400 جرام\nفراولة بلاست 1 كيلو</code></blockquote>`,
+        `${voicePrefix}👤 <b>العميل:</b> ${escHtml(customer || text)}\n<blockquote>📦 <b>ابعت المنتجات الآن</b> (نص أو فويس — كل منتج مع الوزن):\n<code>بروكلي 400 جرام\nفراولة بلاست 1 كيلو</code></blockquote>`,
         { parse_mode: "HTML", reply_markup: cancelKb() }
       );
       return;
@@ -253,7 +258,8 @@ function buildQuoteBot(token: string) {
       }
 
       if (!added.length) {
-        await ctx.reply("❓ لم أتعرف على أي منتج متاح. اكتب كل صنف في سطر مع الوزن.", {
+        await ctx.reply(`${voicePrefix}❓ لم أتعرف على أي منتج متاح. اكتب أو سجّل كل صنف مع الوزن.`, {
+          parse_mode: "HTML",
           reply_markup: cancelKb(),
         });
         return;
@@ -270,9 +276,38 @@ function buildQuoteBot(token: string) {
         ? `\n\n⚠️ <b>لم يُضَف:</b>\n${merged.skipped.map((s) => `• ${escHtml(s)}`).join("\n")}`
         : "";
       await ctx.reply(
-        `👤 <b>العميل:</b> ${escHtml(merged.customer)}\n<blockquote>${summary}</blockquote>${warn}\n\n🚚 <b>اختر طريقة التسليم:</b>`,
+        `${voicePrefix}👤 <b>العميل:</b> ${escHtml(merged.customer)}\n<blockquote>${summary}</blockquote>${warn}\n\n🚚 <b>اختر طريقة التسليم:</b>`,
         { parse_mode: "HTML", reply_markup: deliveryKb() }
       );
+    }
+  };
+
+  bot.on("message:text", async (ctx) => {
+    await handleQuoteText(ctx, ctx.message.text);
+  });
+
+  bot.on(["message:voice", "message:audio"], async (ctx) => {
+    const uid = ctx.from?.id;
+    if (!uid || !(await getUserRole(uid))) {
+      await ctx.reply("⛔ غير مصرّح لك. ابعت /myid للمدير.");
+      return;
+    }
+    const fileId = ctx.message.voice?.file_id ?? ctx.message.audio?.file_id;
+    if (!fileId) return;
+    try {
+      const heard = await transcribeVoiceWithGemini(
+        token,
+        fileId,
+        "Transcribe this voice message verbatim. If the speaker lists multiple frozen food products with weights, separate each product on its own line (e.g. 'بروكلي 400 جرام\\nفراولة درجه 1 1 كيلو'). Return ONLY the text."
+      );
+      if (!heard) {
+        await ctx.reply("🎙 لم أتمكن من فهم الصوت بوضوح. جرّب التسجيل مرة أخرى أو اكتب نصاً.");
+        return;
+      }
+      await handleQuoteText(ctx, heard, `🎙 <i>«${escHtml(heard)}»</i>\n\n`);
+    } catch (e) {
+      console.error("[quote-voice] error:", e instanceof Error ? e.message : String(e));
+      await ctx.reply("⚠️ تعذّر تحليل الفويس حالياً. جرّب إرسال الطلب نصاً.");
     }
   });
 

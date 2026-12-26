@@ -8,6 +8,7 @@ import { findItems, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { escHtml, formatCustomerCard, groupCatalog } from "@/lib/pricing/formatter";
 import { getControl, getPublishedProducts, getUserRole } from "@/lib/pricing/service";
 import { verifyTelegramSecret } from "@/lib/telegram/verify";
+import { transcribeVoiceWithGemini } from "@/lib/telegram/voice";
 
 export const runtime = "nodejs";
 export const maxDuration = 10;
@@ -634,17 +635,17 @@ function buildCustomerBot(token: string) {
     await safeAnswer(ctx);
   });
 
-  bot.on("message:text", async (ctx) => {
-    const uid = ctx.from.id;
-    if (!(await getUserRole(uid))) {
+  const handlePriceQuery = async (ctx: Context, rawText: string, voicePrefix = "") => {
+    const uid = ctx.from?.id;
+    if (!uid || !(await getUserRole(uid))) {
       await ctx.reply("🔒 Private bot. Send /start to request access.");
       return;
     }
     const lang = await getUserLang(uid);
     const t = LANGS[lang];
-    const q = parseQuery(ctx.message.text);
+    const q = parseQuery(rawText);
     if (!q.itemText) {
-      await ctx.reply(`${t.pickHint}\n<code>${t.example}</code>`, {
+      await ctx.reply(`${voicePrefix}${t.pickHint}\n<code>${t.example}</code>`, {
         parse_mode: "HTML",
         reply_markup: mainMenuKb(lang),
       });
@@ -654,7 +655,7 @@ function buildCustomerBot(token: string) {
     const { chosen, candidates } = pickItem(findItems(q.itemText, records));
     if (!chosen) {
       if (!candidates.length) {
-        await ctx.reply(`${t.notFound} <code>${escHtml(q.itemText)}</code>`, {
+        await ctx.reply(`${voicePrefix}${t.notFound} <code>${escHtml(q.itemText)}</code>`, {
           parse_mode: "HTML",
           reply_markup: mainMenuKb(lang),
         });
@@ -666,7 +667,7 @@ function buildCustomerBot(token: string) {
         return [cbBtn(label.slice(0, 26), `p:${pidOf(c.itemKey)}:all:both`)];
       });
       rows.push([cbBtn(t.home, "home")]);
-      await ctx.reply(`<b>${t.whichItem}</b>`, {
+      await ctx.reply(`${voicePrefix}<b>${t.whichItem}</b>`, {
         parse_mode: "HTML",
         reply_markup: InlineKeyboard.from(rows),
       });
@@ -691,7 +692,33 @@ function buildCustomerBot(token: string) {
       ],
     ]);
 
-    await ctx.reply(card, { parse_mode: "HTML", reply_markup: kb });
+    await ctx.reply(`${voicePrefix}${card}`, { parse_mode: "HTML", reply_markup: kb });
+  };
+
+  bot.on("message:text", async (ctx) => {
+    await handlePriceQuery(ctx, ctx.message.text);
+  });
+
+  bot.on(["message:voice", "message:audio"], async (ctx) => {
+    const uid = ctx.from?.id;
+    if (!uid || !(await getUserRole(uid))) {
+      await ctx.reply("🔒 Private bot. Send /start to request access.");
+      return;
+    }
+    const fileId = ctx.message.voice?.file_id ?? ctx.message.audio?.file_id;
+    if (!fileId) return;
+    try {
+      const heard = await transcribeVoiceWithGemini(token, fileId);
+      if (!heard) {
+        await ctx.reply("🎙 لم أتمكن من سماع الصوت بوضوح، جرّب التسجيل مرة أخرى أو اكتب الطلب نصاً.");
+        return;
+      }
+      await handlePriceQuery(ctx, heard, `🎙 <i>«${escHtml(heard)}»</i>\n\n`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("[customer-voice] error:", msg);
+      await ctx.reply("⚠️ تعذّر تحليل الرسالة الصوتية حالياً. اكتب اسم الصنف والوزن نصاً.");
+    }
   });
 
   bot.catch((err) => {
