@@ -62,8 +62,8 @@ function loadTemplateBytes(filename: string): Uint8Array | null {
 
 function loadArabicFontBytes(): Uint8Array | null {
   const candidates = [
-    path.join(process.cwd(), "public", "fonts", "Cairo-Regular.ttf"),
     path.join(process.cwd(), "public", "fonts", "Amiri-Regular.ttf"),
+    path.join(process.cwd(), "public", "fonts", "Cairo-Regular.ttf"),
     "C:\\Windows\\Fonts\\arial.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
   ];
@@ -90,7 +90,18 @@ export async function generateQuotationPdfBuffer(params: {
   const fontReg = await doc.embedFont(StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
   const arBytes = loadArabicFontBytes();
-  const fontAr = arBytes ? await doc.embedFont(arBytes, { subset: true }) : fontBold;
+  let fontAr = fontBold;
+  if (arBytes) {
+    try {
+      fontAr = await doc.embedFont(arBytes, { subset: true });
+    } catch {
+      try {
+        fontAr = await doc.embedFont(arBytes);
+      } catch {
+        fontAr = fontBold;
+      }
+    }
+  }
 
   const embedPngSafe = async (name: string) => {
     const bytes = loadTemplateBytes(name);
