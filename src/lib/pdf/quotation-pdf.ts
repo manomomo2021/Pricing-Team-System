@@ -123,31 +123,9 @@ function shapeArabic(text: string): string {
     shaped.push(String.fromCodePoint(cp));
   }
 
-  // Step 2: reverse Arabic/RTL runs while preserving embedded LTR words & numbers
-  const isLtrChar = (c: string) => /[A-Za-z0-9]/.test(c);
-  const segments: Array<{ isLtr: boolean; text: string }> = [];
-  let buf = "";
-  let bufLtr: boolean | null = null;
-  for (const ch of shaped) {
-    const ltr = isLtrChar(ch);
-    const neutral = ch === " " || ch === "-" || ch === "_" || ch === "." || ch === "&";
-    const kind = neutral ? (bufLtr ?? false) : ltr;
-    if (bufLtr === null || kind === bufLtr) {
-      buf += ch;
-      if (bufLtr === null) bufLtr = kind;
-    } else {
-      segments.push({ isLtr: bufLtr, text: buf });
-      buf = ch;
-      bufLtr = kind;
-    }
-  }
-  if (buf) segments.push({ isLtr: bufLtr ?? false, text: buf });
-
-  // Order RTL sentence segments right-to-left, reversing characters inside RTL segments only
-  return segments
-    .reverse()
-    .map((seg) => (seg.isLtr ? seg.text : [...seg.text].reverse().join("")))
-    .join("");
+  // pdf-lib + @pdf-lib/fontkit already renders Arabic Presentation Forms-B RTL,
+  // so return the shaped glyphs in logical order (no manual reversal).
+  return shaped.join("");
 }
 
 const _fileCache = new Map<string, Uint8Array | null>();
@@ -302,11 +280,12 @@ export async function generateQuotationPdfBuffer(params: {
     page.drawText("Date:", { x: colX[0] + 18, y: PAGE_H - 173, size: 9.5, font: fontBold, color: BRAND_GREEN });
     page.drawText("Customer:", { x: colX[0] + 18, y: PAGE_H - 196, size: 9.5, font: fontBold, color: BRAND_GREEN });
     page.drawText(dateStr, { x: colX[0] + 95, y: PAGE_H - 173, size: 10.5, font: fontBold, color: TEXT_DARK });
+    const custIsAr = ARABIC_RE.test(params.customer);
     const custText = shapeArabic(params.customer.trim());
     page.drawText(custText, {
       x: colX[0] + 95,
       y: PAGE_H - 196,
-      size: 10.5,
+      size: custIsAr ? 13 : 10.5,
       font: pickFont(params.customer, true),
       color: TEXT_DARK,
     });
