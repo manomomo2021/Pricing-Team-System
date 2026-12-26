@@ -1231,19 +1231,25 @@ function buildCustomerBot(token: string) {
       const itemRecs = records.filter((r) => r.itemNameEn.toLowerCase() === item.en.toLowerCase());
       const name = lang === "ar" ? item.ar : item.en;
 
-      // Build price lines per delivery term (using first available pack)
+      // Build price lines per delivery term (using preferred valid pack: 1kg -> 2.5kg -> first valid)
       const lines: string[] = [];
-      const terms = ["FOB", "EXW", "CFR", "CIF"] as const;
-      for (const term of terms) {
-        const rec = itemRecs.find(
-          (r) => (r.deliveryTerm as string)?.toUpperCase() === term
-        );
-        if (rec) {
-          const price = Number(rec.priceUsd);
-          if (!isNaN(price) && price > 0) {
-            const total = price * tons;
+      const validRecs = itemRecs.filter((r) => r.isValid);
+      const rec =
+        validRecs.find((r) => r.pack === "1kg") ??
+        validRecs.find((r) => r.pack === "2.5kg") ??
+        validRecs[0];
+      if (rec) {
+        const termPrices: Array<[string, number | null]> = [
+          ["FOB", rec.fobM2],
+          ["EXW", rec.exwM2],
+          ["CFR", rec.cfrM2 ?? (rec.fobM2 !== null ? rec.fobM2 + 125 : null)],
+          ["CIF", rec.cifM2 ?? (rec.fobM2 !== null ? rec.fobM2 + 130 : null)],
+        ];
+        for (const [term, rawPrice] of termPrices) {
+          if (rawPrice !== null && Number.isFinite(rawPrice) && rawPrice > 0) {
+            const total = rawPrice * tons;
             lines.push(
-              `▸ <b>${term}:</b> <code>$${price.toFixed(2)}</code> × <code>${tons}t</code> = <b>$${total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`
+              `▸ <b>${term}:</b> <code>$${rawPrice.toFixed(2)}</code> × <code>${tons}t</code> = <b>$${total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`
             );
           }
         }
