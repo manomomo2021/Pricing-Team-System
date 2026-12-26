@@ -226,6 +226,16 @@ export function applyPricingChanges(
             comps.push({ productKey: ing.productKey, itemEn: ing.itemNameEn, pct: c.pct });
           }
           rec.mixFormula = comps;
+          if (rec.packagingCost === null) {
+            const ref = working.find((r) => r.pack === rec.pack && r.packagingCost !== null);
+            if (ref) rec.packagingCost = ref.packagingCost;
+          }
+          if (rec.storageCost === null) {
+            const ref = working.find((r) => r.pack === rec.pack && r.storageCost !== null);
+            rec.storageCost = ref?.storageCost ?? 2500;
+          }
+          // Clear stale missing-FOB/empty-cost flags from uninitialized mix rows
+          rec.issues = rec.issues.filter((i) => !i.includes("فارغة") && !i.includes("#REF"));
           applied.push(
             `خلطة ${rec.itemNameEn} [${rec.packLabelAr}]: ${comps.map((c) => `${c.itemEn} ${c.pct}%`).join(" + ")}`
           );
