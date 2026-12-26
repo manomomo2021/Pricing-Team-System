@@ -29,25 +29,125 @@ export interface QuotePdfRow {
 
 const ARABIC_RE = /[\u0600-\u06ff]/;
 
+// [isolated, final, initial, medial] — Unicode Arabic Presentation Forms-B
+const AR_FORMS: Record<string, [number, number, number?, number?]> = {
+  "\u0621": [0xfe80, 0xfe80], // ء
+  "\u0622": [0xfe81, 0xfe82], // آ
+  "\u0623": [0xfe83, 0xfe84], // أ
+  "\u0624": [0xfe85, 0xfe86], // ؤ
+  "\u0625": [0xfe87, 0xfe88], // إ
+  "\u0626": [0xfe89, 0xfe8a, 0xfe8b, 0xfe8c], // ئ
+  "\u0627": [0xfe8d, 0xfe8e], // ا
+  "\u0628": [0xfe8f, 0xfe90, 0xfe91, 0xfe92], // ب
+  "\u0629": [0xfe93, 0xfe94], // ة
+  "\u062a": [0xfe95, 0xfe96, 0xfe97, 0xfe98], // ت
+  "\u062b": [0xfe99, 0xfe9a, 0xfe9b, 0xfe9c], // ث
+  "\u062c": [0xfe9d, 0xfe9e, 0xfe9f, 0xfea0], // ج
+  "\u062d": [0xfea1, 0xfea2, 0xfea3, 0xfea4], // ح
+  "\u062e": [0xfea5, 0xfea6, 0xfea7, 0xfea8], // خ
+  "\u062f": [0xfea9, 0xfeaa], // د
+  "\u0630": [0xfeab, 0xfeac], // ذ
+  "\u0631": [0xfead, 0xfeae], // ر
+  "\u0632": [0xfeaf, 0xfeb0], // ز
+  "\u0633": [0xfeb1, 0xfeb2, 0xfeb3, 0xfeb4], // س
+  "\u0634": [0xfeb5, 0xfeb6, 0xfeb7, 0xfeb8], // ش
+  "\u0635": [0xfeb9, 0xfeba, 0xfebb, 0xfebc], // ص
+  "\u0636": [0xfebd, 0xfebe, 0xfebf, 0xfec0], // ض
+  "\u0637": [0xfec1, 0xfec2, 0xfec3, 0xfec4], // ط
+  "\u0638": [0xfec5, 0xfec6, 0xfec7, 0xfec8], // ظ
+  "\u0639": [0xfec9, 0xfeca, 0xfecb, 0xfecc], // ع
+  "\u063a": [0xfecd, 0xfece, 0xfecf, 0xfed0], // غ
+  "\u0641": [0xfed1, 0xfed2, 0xfed3, 0xfed4], // ف
+  "\u0642": [0xfed5, 0xfed6, 0xfed7, 0xfed8], // ق
+  "\u0643": [0xfed9, 0xfeda, 0xfedb, 0xfedc], // ك
+  "\u0644": [0xfedd, 0xfede, 0xfedf, 0xfee0], // ل
+  "\u0645": [0xfee1, 0xfee2, 0xfee3, 0xfee4], // م
+  "\u0646": [0xfee5, 0xfee6, 0xfee7, 0xfee8], // ن
+  "\u0647": [0xfee9, 0xfeea, 0xfeeb, 0xfeec], // ه
+  "\u0648": [0xfeed, 0xfeee], // و
+  "\u0649": [0xfeef, 0xfef0], // ى
+  "\u064a": [0xfef1, 0xfef2, 0xfef3, 0xfef4], // ي
+};
+
+const LAM_ALEF: Record<string, [number, number]> = {
+  "\u0622": [0xfef5, 0xfef6], // لآ
+  "\u0623": [0xfef7, 0xfef8], // لأ
+  "\u0625": [0xfef9, 0xfefa], // لإ
+  "\u0627": [0xfefb, 0xfefc], // لا
+};
+
+const connectsLeft = (ch: string) => {
+  const f = AR_FORMS[ch];
+  return Boolean(f && f[2] !== undefined);
+};
+
+const connectsRight = (ch: string) => Boolean(AR_FORMS[ch]);
+
+/** Pure zero-dependency Arabic contextual reshaper + BiDi visual reorder (100% Vercel safe). */
 function shapeArabic(text: string): string {
   if (!text || !ARABIC_RE.test(text)) return text;
-  try {
-    // Dynamic require so bundling remains clean on Next.js
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const reshaper = require("arabic-reshaper") as { reshape: (s: string) => string };
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const bidiFactory = require("bidi-js") as () => {
-      getEmbeddingLevels: (s: string) => { levels: number[] };
-      getReorderedIndices: (s: string, levels: { levels: number[] }) => number[];
-    };
-    const shaped = reshaper.reshape(text);
-    const bidi = bidiFactory();
-    const levels = bidi.getEmbeddingLevels(shaped);
-    const indices = bidi.getReorderedIndices(shaped, levels);
-    return indices.map((i) => shaped[i]).join("");
-  } catch {
-    return text;
+
+  // Strip harakat/tatweel
+  const clean = text.replace(/[\u064b-\u065f\u0670\u0640]/g, "");
+  const chars = [...clean];
+
+  // Step 1: contextual shaping (with lam-alef ligatures)
+  const shaped: string[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const prev = i > 0 ? chars[i - 1] : "";
+    const next = i + 1 < chars.length ? chars[i + 1] : "";
+
+    if (ch === "\u0644" && next in LAM_ALEF) {
+      const pair = LAM_ALEF[next];
+      const useFinal = connectsLeft(prev);
+      shaped.push(String.fromCodePoint(useFinal ? pair[1] : pair[0]));
+      i++; // consume alef
+      continue;
+    }
+
+    const forms = AR_FORMS[ch];
+    if (!forms) {
+      shaped.push(ch);
+      continue;
+    }
+
+    const leftConn = prev ? connectsLeft(prev) : false;
+    const rightConn = next ? connectsRight(next) : false;
+
+    let cp = forms[0]; // isolated
+    if (leftConn && rightConn && forms[3] !== undefined) cp = forms[3]; // medial
+    else if (leftConn && !rightConn) cp = forms[1]; // final
+    else if (!leftConn && rightConn && forms[2] !== undefined) cp = forms[2]; // initial
+    else if (leftConn) cp = forms[1]; // final for right-joining letters
+    shaped.push(String.fromCodePoint(cp));
   }
+
+  // Step 2: reverse Arabic/RTL runs while preserving embedded LTR words & numbers
+  const isLtrChar = (c: string) => /[A-Za-z0-9]/.test(c);
+  const segments: Array<{ isLtr: boolean; text: string }> = [];
+  let buf = "";
+  let bufLtr: boolean | null = null;
+  for (const ch of shaped) {
+    const ltr = isLtrChar(ch);
+    const neutral = ch === " " || ch === "-" || ch === "_" || ch === "." || ch === "&";
+    const kind = neutral ? (bufLtr ?? false) : ltr;
+    if (bufLtr === null || kind === bufLtr) {
+      buf += ch;
+      if (bufLtr === null) bufLtr = kind;
+    } else {
+      segments.push({ isLtr: bufLtr, text: buf });
+      buf = ch;
+      bufLtr = kind;
+    }
+  }
+  if (buf) segments.push({ isLtr: bufLtr ?? false, text: buf });
+
+  // Order RTL sentence segments right-to-left, reversing characters inside RTL segments only
+  return segments
+    .reverse()
+    .map((seg) => (seg.isLtr ? seg.text : [...seg.text].reverse().join("")))
+    .join("");
 }
 
 const _fileCache = new Map<string, Uint8Array | null>();
