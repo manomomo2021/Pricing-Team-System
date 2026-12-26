@@ -408,7 +408,7 @@ function buildCustomerBot(token: string) {
     return InlineKeyboard.from([
       [cbBtn(t.veg, "cat:vegetables:0", "success"), cbBtn(t.fruit, "cat:fruits:0", "primary")],
       [cbBtn(t.specialty, "cat:specialty:0"), cbBtn(t.allProducts, "cat:all:0", "success")],
-      [cbBtn(t.langsBtn, "langmenu", "primary"), webBtn(t.catalogBtn, miniAppUrl, "primary")],
+      [cbBtn(t.langsBtn, "langmenu", "primary")],
     ]);
   };
 
