@@ -6,7 +6,7 @@ import type { PackCode } from "@/db/schema";
 import { PRICING_CONFIG } from "@/lib/config";
 import { findItems, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { escHtml, fmtNum, formatCustomerCard, groupCatalog } from "@/lib/pricing/formatter";
-import { getPublishedProducts, getUserRole } from "@/lib/pricing/service";
+import { getControl, getPublishedProducts, getUserRole } from "@/lib/pricing/service";
 import { verifyTelegramSecret } from "@/lib/telegram/verify";
 
 export const runtime = "nodejs";
@@ -22,6 +22,15 @@ const PACK_AR: Record<string, string> = {
 };
 
 const pidOf = (key: string) => createHash("sha1").update(key).digest("hex").slice(0, 10);
+
+type BtnStyle = "primary" | "success" | "danger";
+// Telegram Bot API colored inline button helper (TS-safe for strict Vercel builds)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const cbBtn = (text: string, data: string, style?: BtnStyle): any =>
+  style ? { text, callback_data: data, style } : { text, callback_data: data };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const webBtn = (text: string, url: string, style?: BtnStyle): any =>
+  style ? { text, web_app: { url }, style } : { text, web_app: { url } };
 
 async function safeAnswer(ctx: Context, text?: string, showAlert = false) {
   try {
@@ -55,22 +64,29 @@ function buildCustomerBot(token: string) {
   ).replace(/\/$/, "") + "/miniapp";
 
   const mainMenuKb = () =>
-    new InlineKeyboard()
-      .text("🥦 الخضروات", "cat:vegetables:0")
-      .text("🍓 الفواكه", "cat:fruits:0")
-      .row()
-      .text("🧆 مأكولات شرقية", "cat:specialty:0")
-      .text("◈ كل المنتجات", "cat:all:0")
-      .row()
-      .text("⚡️ القائمة السريعة", "sheet:all:0")
-      .webApp("📱 الكتالوج التفاعلي", miniAppUrl);
+    InlineKeyboard.from([
+      [cbBtn("🥦 الخضروات", "cat:vegetables:0", "success"), cbBtn("🍓 الفواكه", "cat:fruits:0", "primary")],
+      [cbBtn("🧆 مأكولات شرقية", "cat:specialty:0"), cbBtn("◈ كل المنتجات", "cat:all:0", "success")],
+      [cbBtn("⚡️ القائمة السريعة", "sheet:all:0", "primary"), webBtn("📱 الكتالوج التفاعلي", miniAppUrl, "primary")],
+    ]);
 
-  const welcomeText = () =>
-    "🌿 <b>FARM FREEZ</b>  ·  <i>Export Price Desk</i>\n" +
-    "<blockquote>الشركة العربية للدواجن والتبريد والتعبئة\n" +
-    "أسعار التصدير المباشرة للطن — <b>USD / طن</b>\n" +
-    "<code>FOB · EX WORK · CFR · CIF</code></blockquote>\n" +
-    "<i>تصفّح الأقسام بالأسفل أو اكتب اسم أي صنف والوزن:</i>";
+  const welcomeText = async () => {
+    const [ctrl, recs] = await Promise.all([getControl(), getPublishedProducts()]);
+    const uniqueCount = groupCatalog(recs).length;
+    return (
+      "<b>🌿 FARM FREEZ</b>  ·  <i>Export Price Desk</i>\n" +
+      "<b>الشركة العربية للدواجن والتبريد والتعبئة</b>\n" +
+      "━━━━━━━━━━━━━━━━━━━━\n" +
+      "<blockquote>" +
+      "✨ <b>أسعار التصدير المباشرة — USD / طن</b>\n" +
+      `📦 <b>${uniqueCount} منتج</b>  ·  <code>400g · 1kg · 2.5kg · Bulk</code>\n` +
+      "🚢 <b>التسليم:</b> <code>FOB</code> · <code>EXW</code> · <code>CFR</code> · <code>CIF</code>\n" +
+      `🕒 <b>التحديث:</b> <code>${escHtml(ctrl.currentVersion)}</code>` +
+      "</blockquote>\n" +
+      "<i>اختر قسماً بالأسفل، أو اكتب اسم الصنف والوزن مباشرة:</i>\n" +
+      "<code>مثال: بروكلي 2.5 cif</code>"
+    );
+  };
 
   const renderQuickSheet = async (cat: string, page: number) => {
     const records = await getPublishedProducts();
@@ -138,7 +154,7 @@ function buildCustomerBot(token: string) {
       );
       return;
     }
-    await ctx.reply(welcomeText(), { parse_mode: "HTML", reply_markup: mainMenuKb() });
+    await ctx.reply(await welcomeText(), { parse_mode: "HTML", reply_markup: mainMenuKb() });
   });
 
   bot.command("products", async (ctx) => {
@@ -147,7 +163,7 @@ function buildCustomerBot(token: string) {
       await ctx.reply("🔒 البوت خاص. أرسل /start لطلب الانضمام.");
       return;
     }
-    await ctx.reply(welcomeText(), { parse_mode: "HTML", reply_markup: mainMenuKb() });
+    await ctx.reply(await welcomeText(), { parse_mode: "HTML", reply_markup: mainMenuKb() });
   });
 
   bot.command("quick", async (ctx) => {
@@ -183,7 +199,7 @@ function buildCustomerBot(token: string) {
 
   bot.callbackQuery("home", async (ctx) => {
     await safeAnswer(ctx);
-    await safeEdit(ctx, welcomeText(), mainMenuKb());
+    await safeEdit(ctx, await welcomeText(), mainMenuKb());
   });
 
   bot.callbackQuery(/^sheet:([^:]+):(\d+)$/, async (ctx) => {
@@ -271,29 +287,35 @@ function buildCustomerBot(token: string) {
       "ar"
     );
 
-    const kb = new InlineKeyboard();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows: any[][] = [];
     for (let i = 0; i < item.packs.length; i += 2) {
       const p1 = item.packs[i];
-      kb.text(`${pk === p1 ? "● " : ""}${PACK_AR[p1] ?? p1}`, `p:${pid}:${p1}:${delCode}`);
+      const r = [cbBtn(`${pk === p1 ? "● " : ""}${PACK_AR[p1] ?? p1}`, `p:${pid}:${p1}:${delCode}`, pk === p1 ? "primary" : undefined)];
       if (item.packs[i + 1]) {
         const p2 = item.packs[i + 1];
-        kb.text(`${pk === p2 ? "● " : ""}${PACK_AR[p2] ?? p2}`, `p:${pid}:${p2}:${delCode}`);
+        r.push(cbBtn(`${pk === p2 ? "● " : ""}${PACK_AR[p2] ?? p2}`, `p:${pid}:${p2}:${delCode}`, pk === p2 ? "primary" : undefined));
       }
-      kb.row();
+      rows.push(r);
     }
-    kb.text(`${delCode === "FOB" ? "● " : "💎 "}FOB`, `p:${pid}:${pk}:FOB`)
-      .text(`${delCode === "EXW" ? "● " : "🏭 "}EX WORK`, `p:${pid}:${pk}:EXW`)
-      .row()
-      .text(`${delCode === "CFR" ? "● " : "🚢 "}CFR`, `p:${pid}:${pk}:CFR`)
-      .text(`${delCode === "CIF" ? "● " : "🛡️ "}CIF`, `p:${pid}:${pk}:CIF`)
-      .row()
-      .text(`${delCode === "both" ? "● " : ""}◈ الكل (4 أسعار)`, `p:${pid}:${pk}:both`)
-      .text(`${pk === "all" ? "● " : ""}📦 كل الأوزان`, `p:${pid}:all:${delCode}`)
-      .row()
-      .text("‹ رجوع", `cat:${item.category}:0`)
-      .text("⌂ الرئيسية", "home");
+    rows.push([
+      cbBtn(`${delCode === "FOB" ? "● " : "💎 "}FOB`, `p:${pid}:${pk}:FOB`, delCode === "FOB" ? "primary" : undefined),
+      cbBtn(`${delCode === "EXW" ? "● " : "🏭 "}EX WORK`, `p:${pid}:${pk}:EXW`, delCode === "EXW" ? "primary" : undefined),
+    ]);
+    rows.push([
+      cbBtn(`${delCode === "CFR" ? "● " : "🚢 "}CFR`, `p:${pid}:${pk}:CFR`, delCode === "CFR" ? "primary" : undefined),
+      cbBtn(`${delCode === "CIF" ? "● " : "🛡️ "}CIF`, `p:${pid}:${pk}:CIF`, delCode === "CIF" ? "primary" : undefined),
+    ]);
+    rows.push([
+      cbBtn(`${delCode === "both" ? "● " : ""}◈ الكل (4 أسعار)`, `p:${pid}:${pk}:both`, delCode === "both" ? "success" : undefined),
+      cbBtn(`${pk === "all" ? "● " : ""}📦 كل الأوزان`, `p:${pid}:all:${delCode}`, pk === "all" ? "primary" : undefined),
+    ]);
+    rows.push([
+      cbBtn("‹ رجوع", `cat:${item.category}:0`),
+      cbBtn("⌂ الرئيسية", "home"),
+    ]);
 
-    await safeEdit(ctx, card, kb);
+    await safeEdit(ctx, card, InlineKeyboard.from(rows));
   });
 
   bot.callbackQuery("noop", async (ctx) => {
