@@ -50,14 +50,22 @@ function shapeArabic(text: string): string {
   }
 }
 
-function loadTemplateBytes(filename: string): Uint8Array | null {
+const _fileCache = new Map<string, Uint8Array | null>();
+
+function readCached(key: string, fullPath: string): Uint8Array | null {
+  if (_fileCache.has(key)) return _fileCache.get(key) ?? null;
   try {
-    const full = path.join(process.cwd(), "public", "templates", filename);
-    if (!fs.existsSync(full)) return null;
-    return fs.readFileSync(full);
+    const val = fs.existsSync(fullPath) ? fs.readFileSync(fullPath) : null;
+    _fileCache.set(key, val);
+    return val;
   } catch {
+    _fileCache.set(key, null);
     return null;
   }
+}
+
+function loadTemplateBytes(filename: string): Uint8Array | null {
+  return readCached(`tpl:${filename}`, path.join(process.cwd(), "public", "templates", filename));
 }
 
 function loadArabicFontBytes(): Uint8Array | null {
@@ -68,11 +76,8 @@ function loadArabicFontBytes(): Uint8Array | null {
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
   ];
   for (const p of candidates) {
-    try {
-      if (fs.existsSync(p)) return fs.readFileSync(p);
-    } catch {
-      continue;
-    }
+    const bytes = readCached(`font:${p}`, p);
+    if (bytes) return bytes;
   }
   return null;
 }
@@ -89,12 +94,13 @@ export async function generateQuotationPdfBuffer(params: {
 
   const fontReg = await doc.embedFont(StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const arBytes = loadArabicFontBytes();
+  const needsArabic =
+    ARABIC_RE.test(params.customer) ||
+    params.rows.some((r) => ARABIC_RE.test(r.name) || r.mixItems?.some((m) => ARABIC_RE.test(m.name)));
   let fontAr = fontBold;
-  if (arBytes) {
-    try {
-      fontAr = await doc.embedFont(arBytes, { subset: true });
-    } catch {
+  if (needsArabic) {
+    const arBytes = loadArabicFontBytes();
+    if (arBytes) {
       try {
         fontAr = await doc.embedFont(arBytes);
       } catch {

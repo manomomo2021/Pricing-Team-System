@@ -12,7 +12,7 @@ import { verifyTelegramSecret } from "@/lib/telegram/verify";
 import { transcribeVoiceWithGemini } from "@/lib/telegram/voice";
 
 export const runtime = "nodejs";
-export const maxDuration = 10;
+export const maxDuration = 30;
 
 const TRIGGER_RE =
   /^\s*(?:عايز\s+|اعمل\s+|اريد\s+|ابعت\s+|محتاج\s+)?(?:قائم[ةه]\s*[اأ]سعار|عرض\s*سعر|price\s*list|new\s*quote|quotation)\s*$/i;
@@ -181,24 +181,23 @@ function buildQuoteBot(token: string) {
         rows,
       });
 
-      const db = getDb();
-      const quoteCode = `Q-${Date.now()}`;
-      await db.insert(schema.quotations).values({
-        quoteCode,
-        customerName: sess.state.customer,
-        delivery,
-        itemsJson: rows,
-        totalUsd: rows.reduce((s, r) => s + r.priceUsdTon, 0),
-        versionCode: ctrl.currentVersion,
-        createdBy: ctx.from.first_name || String(uid),
-      });
-
-      await clearSession(uid);
       const safeName = sess.state.customer.replace(/[^A-Za-z0-9_\-\u0600-\u06ff]+/g, "_").slice(0, 40) || "customer";
-      await ctx.replyWithDocument(new InputFile(pdfBuffer, `Quotation_${safeName}.pdf`), {
-        caption: `📄 عرض سعر ${deliveryLabel} للعميل: ${sess.state.customer} (${rows.length} صنف)`,
-        reply_markup: newKb(),
-      });
+      await Promise.all([
+        ctx.replyWithDocument(new InputFile(pdfBuffer, `Quotation_${safeName}.pdf`), {
+          caption: `📄 عرض سعر ${deliveryLabel} للعميل: ${sess.state.customer} (${rows.length} صنف)`,
+          reply_markup: newKb(),
+        }),
+        clearSession(uid),
+        getDb().insert(schema.quotations).values({
+          quoteCode: `Q-${Date.now()}`,
+          customerName: sess.state.customer,
+          delivery,
+          itemsJson: rows,
+          totalUsd: rows.reduce((s, r) => s + r.priceUsdTon, 0),
+          versionCode: ctrl.currentVersion,
+          createdBy: ctx.from.first_name || String(uid),
+        }),
+      ]);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[quote-pdf] error:", msg);
