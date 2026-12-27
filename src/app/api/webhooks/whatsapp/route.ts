@@ -63,16 +63,20 @@ function formatProductCard(
     if (!r.isValid) return `📦 *${pl}*\nغير متاح حالياً`;
     if (delivery) {
       const lbl = delivery === "EXW" ? "EX WORK" : delivery;
-      return `📦 *${pl}*\n▸ ${lbl}: *$${fmtNum(termPrice(r, delivery))}* / طن`;
+      return `📦 *${pl}*\n\`\`\`\u200E${lbl.padEnd(7)} $${fmtNum(termPrice(r, delivery)).padStart(9)}\`\`\``;
     }
+    const f = `$${fmtNum(termPrice(r, "FOB"), 0)}`.padStart(6);
+    const e = `$${fmtNum(termPrice(r, "EXW"), 0)}`.padStart(6);
+    const r1 = `$${fmtNum(termPrice(r, "CFR"), 0)}`.padStart(6);
+    const c1 = `$${fmtNum(termPrice(r, "CIF"), 0)}`.padStart(6);
     return (
       `📦 *${pl}*\n` +
-      `▸ FOB: *$${fmtNum(termPrice(r, "FOB"), 0)}*  │  EXW: *$${fmtNum(termPrice(r, "EXW"), 0)}*\n` +
-      `▸ CFR: *$${fmtNum(termPrice(r, "CFR"), 0)}*  │  CIF: *$${fmtNum(termPrice(r, "CIF"), 0)}*`
+      `\`\`\`\u200EFOB ${f} │ EXW ${e}\n` +
+      `\u200ECFR ${r1} │ CIF ${c1}\`\`\``
     );
   });
 
-  return `${head}\n━━━━━━━━━━━━━━━\n${blocks.join("\n\n")}\n━━━━━━━━━━━━━━━\n_USD / طن · أسعار التصدير المباشرة_`;
+  return `${head}\n━━━━━━━━━━━━━━━━\n${blocks.join("\n\n")}\n━━━━━━━━━━━━━━━━\n_الأسعار بالدولار للطن · تصدير مباشر_`;
 }
 
 async function sendHome(to: string) {
@@ -80,20 +84,22 @@ async function sendHome(to: string) {
   const count = groupCatalog(recs).length;
   await sendWhatsAppButtons(
     to,
-    `الشركة العربية للدواجن والتبريد والتعبئة\n\n` +
-      `✨ أسعار التصدير المباشرة — *USD / طن*\n` +
-      `📦 *${count} منتج* · 400g / 1kg / 2.5kg / Bulk\n` +
-      `🚢 التسليم: *FOB · EXW · CFR · CIF*\n` +
-      `🕒 آخر تحديث: *${ctrl.currentVersion}*\n\n` +
-      `اضغط زراً بالأسفل، أو اكتب/سجّل *فويس*:\n` +
-      `مثال: _بروكلي 2.5 cif_`,
+    `\u200Fالشركة العربية للدواجن والتبريد والتعبئة\n` +
+      `━━━━━━━━━━━━━━━━\n` +
+      `\u200F📦 المنتجات المتاحة: *${count} صنف*\n` +
+      `\u200F⚖️ العبوات: 400g · 1kg · 2.5kg · 10kg\n` +
+      `\u200F🚢 التسليم: FOB · EXW · CFR · CIF\n` +
+      `\u200F🕒 آخر تحديث: *${ctrl.currentVersion}*\n` +
+      `━━━━━━━━━━━━━━━━\n` +
+      `\u200Fاختر قسماً، أو اكتب / أرسل فويس:\n` +
+      `\u200F_مثال: بروكلي 2.5 كيلو_`,
     [
       { id: "cat:vegetables:0", title: "🥦 الخضروات" },
       { id: "cat:fruits:0", title: "🍓 الفواكه" },
       { id: "menu:cats", title: "📋 كل الأقسام" },
     ],
-    "🌿 FARM FREEZ · Export Price Desk",
-    "تصدير مباشر · 400g · 1kg · 2.5kg · Bulk"
+    "FARM FREEZ · Export Price Desk",
+    "الأسعار بالدولار للطن · Arabian Company"
   );
 }
 
@@ -203,22 +209,22 @@ async function sendProductCard(
   const buttons =
     delivery === "FOB" || delivery === "EXW"
       ? [
-          { id: `p:${pid}:${pk}:both`, title: "📊 كل 4 أسعار" },
-          { id: `p:${pid}:${pk}:CIF`, title: "🛡️ عرض CIF" },
+          { id: `p:${pid}:${pk}:both`, title: "📊 كل الأسعار" },
+          { id: `p:${pid}:${pk}:CIF`, title: "🛡️ CIF" },
           { id: "menu:cats", title: "📋 الأقسام" },
         ]
       : delivery === "CFR" || delivery === "CIF"
         ? [
-            { id: `p:${pid}:${pk}:both`, title: "📊 كل 4 أسعار" },
-            { id: `p:${pid}:${pk}:FOB`, title: "💎 عرض FOB" },
+            { id: `p:${pid}:${pk}:both`, title: "📊 كل الأسعار" },
+            { id: `p:${pid}:${pk}:FOB`, title: "💎 FOB" },
             { id: "menu:cats", title: "📋 الأقسام" },
           ]
         : [
-            { id: `p:${pid}:${pk}:FOB`, title: "💎 FOB فقط" },
-            { id: `p:${pid}:${pk}:CIF`, title: "🛡️ CIF فقط" },
+            { id: `p:${pid}:${pk}:FOB`, title: "💎 FOB" },
+            { id: `p:${pid}:${pk}:CIF`, title: "🛡️ CIF" },
             { id: "menu:cats", title: "📋 الأقسام" },
           ];
-  await sendWhatsAppButtons(to, card, buttons, undefined, "FARM FREEZ · Export Prices");
+  await sendWhatsAppButtons(to, card, buttons, undefined, "FARM FREEZ · Arabian Company");
 }
 
 async function handleIncoming(to: string, rawText: string, prefix = "") {
