@@ -196,6 +196,7 @@ export async function POST(req: NextRequest) {
                 ? msg.interactive?.button_reply?.id ?? msg.interactive?.button_reply?.title ?? ""
                 : "";
           if (text) {
+            console.log("[whatsapp-webhook] incoming:", { from, type: msg.type, text: text.slice(0, 80) });
             await handleIncomingText(from, text);
           }
         }
