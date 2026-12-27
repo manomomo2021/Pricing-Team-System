@@ -122,3 +122,49 @@ export async function downloadWhatsAppMediaBase64(
   const mimeType = (meta.mime_type || "audio/ogg").split(";")[0].trim();
   return { base64: buf.toString("base64"), mimeType };
 }
+
+/** Upload an in-memory PDF Buffer to Meta WhatsApp Cloud API and send it as a document message. */
+export async function sendWhatsAppDocument(
+  to: string,
+  buffer: Buffer,
+  filename: string,
+  caption?: string
+): Promise<boolean> {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  if (!token || !phoneNumberId) {
+    throw new Error("WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID not configured");
+  }
+
+  // Step 1: Upload media (zero disk writes)
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("file", new Blob([new Uint8Array(buffer)], { type: "application/pdf" }), filename);
+
+  const upRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (!upRes.ok) {
+    const errText = await upRes.text().catch(() => "");
+    console.error("[whatsapp] Media upload error:", upRes.status, errText.slice(0, 300));
+    return false;
+  }
+  const upData = (await upRes.json()) as { id?: string };
+  if (!upData.id) {
+    console.error("[whatsapp] Media upload returned no id");
+    return false;
+  }
+
+  // Step 2: Send document referencing uploaded media id
+  return sendGraphPayload({
+    to,
+    type: "document",
+    document: {
+      id: upData.id,
+      filename,
+      ...(caption ? { caption: caption.slice(0, 1024) } : {}),
+    },
+  });
+}

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { getDb, schema } from "@/db";
+import type { PackCode } from "@/db/schema";
 import { PACK_ORDER, PRICING_CONFIG } from "@/lib/config";
-import { cleanItemAr, findItems, parseQuery, pickItem } from "@/lib/pricing/arabic";
+import { generateQuotationPdfBuffer, type QuotePdfRow } from "@/lib/pdf/quotation-pdf";
+import { cleanItemAr, findItems, normalize, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { emojiFor, fmtNum, groupCatalog } from "@/lib/pricing/formatter";
 import { getControl, getPublishedProducts } from "@/lib/pricing/service";
 import type { DeliveryTerm, ProductRecord } from "@/lib/pricing/types";
@@ -11,6 +13,7 @@ import { transcribeAudioBase64WithGemini } from "@/lib/telegram/voice";
 import {
   downloadWhatsAppMediaBase64,
   sendWhatsAppButtons,
+  sendWhatsAppDocument,
   sendWhatsAppList,
   sendWhatsAppText,
   verifyWhatsAppSignature,
@@ -48,6 +51,269 @@ const toNumericId = (phone: string): number | null => {
   const n = Number(digits);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 };
+
+/* ───────────── Admin-Only PDF Quotation Wizard (password-protected) ───────────── */
+
+const quotePassword = () => (process.env.WHATSAPP_QUOTE_PASSWORD?.trim() || "pdf2026");
+
+interface WaQuoteSession {
+  customer: string;
+  items: Array<{ itemEn: string; pack: PackCode }>;
+  skipped: string[];
+}
+
+async function getWaQuoteSession(phone: string): Promise<{ step: string; state: WaQuoteSession } | null> {
+  const numId = toNumericId(phone);
+  if (!numId) return null;
+  const rows = await getDb()
+    .select()
+    .from(schema.botSessions)
+    .where(and(eq(schema.botSessions.botName, "quote"), eq(schema.botSessions.chatId, numId)))
+    .limit(1);
+  if (!rows.length) return null;
+  return { step: rows[0].step, state: rows[0].stateJson as unknown as WaQuoteSession };
+}
+
+async function setWaQuoteSession(phone: string, step: string, state: WaQuoteSession) {
+  const numId = toNumericId(phone);
+  if (!numId) return;
+  await getDb()
+    .insert(schema.botSessions)
+    .values({
+      botName: "quote",
+      chatId: numId,
+      step,
+      stateJson: state as unknown as Record<string, unknown>,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [schema.botSessions.botName, schema.botSessions.chatId],
+      set: { step, stateJson: state as unknown as Record<string, unknown>, updatedAt: new Date() },
+    });
+}
+
+async function clearWaQuoteSession(phone: string) {
+  const numId = toNumericId(phone);
+  if (!numId) return;
+  await getDb()
+    .delete(schema.botSessions)
+    .where(and(eq(schema.botSessions.botName, "quote"), eq(schema.botSessions.chatId, numId)));
+}
+
+async function sendQuoteDeliveryDrawer(to: string, merged: WaQuoteSession) {
+  const summary = merged.items
+    .map((i) => `• ${i.itemEn} — ${PACK_LABEL[i.pack] ?? i.pack}`)
+    .join("\n");
+  const warn = merged.skipped.length
+    ? `\n\n⚠️ *لم يُضَف:*\n${merged.skipped.map((s) => `• ${s}`).join("\n")}`
+    : "";
+  await sendWhatsAppList(
+    to,
+    `👤 *العميل:* ${merged.customer}\n\n${summary}${warn}\n\nاختر طريقة التسليم لإصدار ملف الـ PDF:`,
+    "🚚 طريقة التسليم",
+    [
+      {
+        title: "إصدار عرض السعر PDF",
+        rows: [
+          { id: "wq:del:FOB", title: "💎 FOB", description: "تسليم ميناء التصدير" },
+          { id: "wq:del:EXW", title: "🏭 EX WORK", description: "تسليم أرض المصنع" },
+          { id: "wq:del:CFR", title: "🚢 CFR (+$125)", description: "شامل النولون البحري" },
+          { id: "wq:del:CIF", title: "🛡️ CIF (+$130)", description: "شامل النولون والتأمين" },
+        ],
+      },
+      {
+        title: "خيارات",
+        rows: [
+          { id: "wq:more", title: "➕ إضافة منتجات أخرى", description: "أضف أصناف إضافية لنفس العرض" },
+          { id: "wq:cancel", title: "✕ إلغاء", description: "إلغاء عرض السعر الحالي" },
+        ],
+      },
+    ],
+    "📄 عرض سعر PDF جاهز",
+    "FARM FREEZ · Private Admin Mode"
+  );
+}
+
+/** Handles password trigger & multi-step PDF wizard exclusively for admin phones. Returns true if consumed. */
+async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Promise<boolean> {
+  const cleanPhone = to.replace(/\D/g, "");
+  if (!waAdminPhones().includes(cleanPhone)) return false;
+
+  const trimmed = text.trim();
+  const pw = quotePassword();
+
+  // Password trigger opens a fresh PDF quotation wizard
+  if (trimmed === pw) {
+    await setWaQuoteSession(cleanPhone, "customer", { customer: "", items: [], skipped: [] });
+    await sendWhatsAppButtons(
+      cleanPhone,
+      `📄 *إنشاء قائمة أسعار جديدة (PDF)*\n\n` +
+        `👤 *اكتب اسم العميل* (أو أرسل فويس):`,
+      [{ id: "wq:cancel", title: "✕ إلغاء" }],
+      "🔒 وضع الإدارة — PDF",
+      "FARM FREEZ · Quotation Builder"
+    );
+    return true;
+  }
+
+  // Cancel / more / delivery buttons
+  if (trimmed === "wq:cancel" || trimmed === "إلغاء" || trimmed.toLowerCase() === "cancel") {
+    const sess = await getWaQuoteSession(cleanPhone);
+    if (!sess) return false;
+    await clearWaQuoteSession(cleanPhone);
+    await sendWhatsAppText(cleanPhone, "تم إلغاء عرض السعر. ✅");
+    return true;
+  }
+
+  if (trimmed === "wq:more") {
+    const sess = await getWaQuoteSession(cleanPhone);
+    if (!sess) return false;
+    await setWaQuoteSession(cleanPhone, "products", sess.state);
+    await sendWhatsAppButtons(
+      cleanPhone,
+      `👤 *العميل:* ${sess.state.customer}\n\n📦 *ابعت المنتجات الإضافية الآن* (كل منتج في سطر مع الوزن — نص أو فويس):`,
+      [{ id: "wq:cancel", title: "✕ إلغاء" }]
+    );
+    return true;
+  }
+
+  const delMatch = trimmed.match(/^wq:del:(FOB|EXW|CFR|CIF)$/);
+  if (delMatch) {
+    const delivery = delMatch[1] as DeliveryTerm;
+    const sess = await getWaQuoteSession(cleanPhone);
+    if (!sess || !sess.state.items.length) {
+      await sendWhatsAppText(cleanPhone, "لا توجد منتجات حالية. أرسل كلمة السر للبدء من جديد.");
+      return true;
+    }
+    try {
+      await sendWhatsAppText(cleanPhone, "⏳ جاري تجهيز وإرسال ملف الـ PDF...");
+      const [ctrl, recs] = await Promise.all([getControl(), getPublishedProducts()]);
+      const byKey = new Map(recs.map((r) => [r.productKey, r]));
+      const rows: QuotePdfRow[] = [];
+
+      for (const item of sess.state.items) {
+        const rec = recs.find(
+          (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
+        );
+        if (!rec) continue;
+        const price = termPrice(rec, delivery);
+        if (price === null) continue;
+
+        let mixItems: QuotePdfRow["mixItems"];
+        if (rec.mixFormula?.length) {
+          mixItems = rec.mixFormula
+            .map((c) => {
+              const ing = byKey.get(c.productKey);
+              const ip = ing && ing.isValid ? termPrice(ing, delivery) : null;
+              return ing && ip !== null ? { name: ing.itemNameEn, pct: c.pct, priceUsdTon: ip } : null;
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null);
+        }
+        rows.push({ name: rec.itemNameEn, pack: rec.pack, priceUsdTon: price, mixItems });
+      }
+
+      if (!rows.length) {
+        await clearWaQuoteSession(cleanPhone);
+        await sendWhatsAppText(cleanPhone, "❌ لا توجد أصناف مسعّرة لإصدار العرض.");
+        return true;
+      }
+
+      const pdfBuffer = await generateQuotationPdfBuffer({
+        customer: sess.state.customer,
+        delivery,
+        rows,
+      });
+      const safeName =
+        sess.state.customer.replace(/[^A-Za-z0-9_\-\u0600-\u06ff]+/g, "_").slice(0, 40) || "customer";
+      const deliveryLabel = delivery === "EXW" ? "EX WORK" : delivery;
+      const sent = await sendWhatsAppDocument(
+        cleanPhone,
+        pdfBuffer,
+        `Quotation_${safeName}.pdf`,
+        `📄 عرض سعر ${deliveryLabel} — العميل: ${sess.state.customer} (${rows.length} صنف)`
+      );
+      await Promise.all([
+        clearWaQuoteSession(cleanPhone),
+        getDb().insert(schema.quotations).values({
+          quoteCode: `Q-WA-${Date.now()}`,
+          customerName: sess.state.customer,
+          delivery,
+          itemsJson: rows,
+          totalUsd: rows.reduce((s, r) => s + r.priceUsdTon, 0),
+          versionCode: ctrl.currentVersion,
+          createdBy: `WA:+${cleanPhone}`,
+        }),
+      ]);
+      if (!sent) {
+        await sendWhatsAppText(cleanPhone, "⚠️ تعذّر رفع ملف PDF إلى واتساب حالياً.");
+      }
+    } catch (err) {
+      console.error("[wa-quote-pdf] error:", err);
+      await sendWhatsAppText(cleanPhone, "❌ حدث خطأ أثناء إنشاء ملف PDF.");
+    }
+    return true;
+  }
+
+  // Active multi-step wizard text / voice input
+  const sess = await getWaQuoteSession(cleanPhone);
+  if (!sess) return false;
+
+  if (sess.step === "customer") {
+    const customer = trimmed.replace(/^(?:العميل|عميل|شركة|customer)\s*[:\-]?\s*/i, "").trim() || trimmed;
+    await setWaQuoteSession(cleanPhone, "products", { ...sess.state, customer });
+    await sendWhatsAppButtons(
+      cleanPhone,
+      `${prefix}👤 *العميل:* ${customer}\n\n` +
+        `📦 *ابعت المنتجات الآن* (كل منتج في سطر مع الوزن — نص أو فويس):\n` +
+        `_مثال:_\nبروكلي 400 جرام\nفراولة درجة 1 1 كيلو`,
+      [{ id: "wq:cancel", title: "✕ إلغاء" }]
+    );
+    return true;
+  }
+
+  if (sess.step === "products") {
+    const recs = await getPublishedProducts();
+    const added: Array<{ itemEn: string; pack: PackCode }> = [];
+    const skipped: string[] = [];
+
+    for (const ln of trimmed.split(/[\n\r|،,;]+/).map((s) => s.trim()).filter(Boolean)) {
+      const q = parseQuery(ln);
+      if (!q.itemText) continue;
+      const { chosen } = pickItem(findItems(q.itemText, recs));
+      if (!chosen) {
+        skipped.push(`${ln}: غير موجود`);
+        continue;
+      }
+      const pack: PackCode = q.pack ?? "1kg";
+      const target = chosen.records.find((r) => r.pack === pack);
+      if (!target || !target.isValid) {
+        skipped.push(`${chosen.records[0].itemNameEn} (${pack}): غير متاح`);
+        continue;
+      }
+      added.push({ itemEn: target.itemNameEn, pack: target.pack });
+    }
+
+    if (!added.length) {
+      await sendWhatsAppButtons(
+        cleanPhone,
+        `${prefix}❓ لم أتعرف على أي منتج متاح. اكتب أو سجّل كل صنف مع الوزن.`,
+        [{ id: "wq:cancel", title: "✕ إلغاء" }]
+      );
+      return true;
+    }
+
+    const merged: WaQuoteSession = {
+      customer: sess.state.customer,
+      items: [...sess.state.items, ...added],
+      skipped: [...sess.state.skipped, ...skipped],
+    };
+    await setWaQuoteSession(cleanPhone, "delivery", merged);
+    await sendQuoteDeliveryDrawer(cleanPhone, merged);
+    return true;
+  }
+
+  return false;
+}
 
 async function checkOrRequestAccess(phone: string, profileName: string): Promise<boolean> {
   const admins = waAdminPhones();
@@ -365,6 +631,11 @@ async function handleIncoming(to: string, rawText: string, prefix = "", profileN
 
   // Closed-bot approval gate: require manager approval for non-admin numbers
   if (!(await checkOrRequestAccess(to, profileName))) {
+    return;
+  }
+
+  // Secret password-locked PDF Quotation wizard (admin phone ONLY)
+  if (await handleAdminQuoteFlow(to, text, prefix)) {
     return;
   }
 
