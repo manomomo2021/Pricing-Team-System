@@ -49,19 +49,76 @@ export async function sendWhatsAppText(to: string, body: string) {
 export async function sendWhatsAppButtons(
   to: string,
   bodyText: string,
-  buttons: Array<{ id: string; title: string }>
+  buttons: Array<{ id: string; title: string }>,
+  headerText?: string,
+  footerText?: string
 ) {
   const trimmed = buttons.slice(0, 3).map((b) => ({
     type: "reply",
     reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) },
   }));
-  return sendGraphPayload({
-    to,
-    type: "interactive",
-    interactive: {
-      type: "button",
-      body: { text: bodyText.slice(0, 1024) },
-      action: { buttons: trimmed },
-    },
+  const interactive: Record<string, unknown> = {
+    type: "button",
+    body: { text: bodyText.slice(0, 1024) },
+    action: { buttons: trimmed },
+  };
+  if (headerText) interactive.header = { type: "text", text: headerText.slice(0, 60) };
+  if (footerText) interactive.footer = { text: footerText.slice(0, 60) };
+  return sendGraphPayload({ to, type: "interactive", interactive });
+}
+
+export interface WhatsAppListSection {
+  title: string;
+  rows: Array<{ id: string; title: string; description?: string }>;
+}
+
+export async function sendWhatsAppList(
+  to: string,
+  bodyText: string,
+  buttonLabel: string,
+  sections: WhatsAppListSection[],
+  headerText?: string,
+  footerText?: string
+) {
+  const cleanSections = sections
+    .map((sec) => ({
+      title: sec.title.slice(0, 24),
+      rows: sec.rows.slice(0, 10).map((r) => ({
+        id: r.id.slice(0, 200),
+        title: r.title.slice(0, 24),
+        ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+      })),
+    }))
+    .filter((s) => s.rows.length > 0);
+
+  const interactive: Record<string, unknown> = {
+    type: "list",
+    body: { text: bodyText.slice(0, 1024) },
+    action: { button: buttonLabel.slice(0, 20), sections: cleanSections },
+  };
+  if (headerText) interactive.header = { type: "text", text: headerText.slice(0, 60) };
+  if (footerText) interactive.footer = { text: footerText.slice(0, 60) };
+  return sendGraphPayload({ to, type: "interactive", interactive });
+}
+
+export async function downloadWhatsAppMediaBase64(
+  mediaId: string
+): Promise<{ base64: string; mimeType: string }> {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  if (!token) throw new Error("WHATSAPP_ACCESS_TOKEN not configured");
+
+  const metaRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${mediaId}`, {
+    headers: { Authorization: `Bearer ${token}` },
   });
+  if (!metaRes.ok) throw new Error(`Media meta failed: HTTP ${metaRes.status}`);
+  const meta = (await metaRes.json()) as { url?: string; mime_type?: string };
+  if (!meta.url) throw new Error("Meta did not return media url");
+
+  const fileRes = await fetch(meta.url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!fileRes.ok) throw new Error(`Media download failed: HTTP ${fileRes.status}`);
+  const buf = Buffer.from(await fileRes.arrayBuffer());
+  const mimeType = (meta.mime_type || "audio/ogg").split(";")[0].trim();
+  return { base64: buf.toString("base64"), mimeType };
 }
