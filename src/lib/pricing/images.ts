@@ -23,7 +23,7 @@ const IMAGE_RULES: Array<[RegExp, string]> = [
   [/onion/i, "onion.jpg"],
   [/pomegranate/i, "pomegranate.jpg"],
   [/spinach|spanich/i, "spinach.jpg"],
-  [/strawberr/i, "strawberry.jpg"],
+  [/strawberr/i, "strawberry.jpg?v=2"],
   [/sweet\s*corn|corn/i, "sweet-corn.jpg"],
 ];
 

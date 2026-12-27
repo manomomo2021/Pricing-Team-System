@@ -35,7 +35,7 @@ const ITEMS: CatalogItem[] = [
   { id: "onion", en: "Frozen Onion", ar: "بصل مجمد", cat: "vegetables", image: "/products/onion.jpg", packs: ["400g", "1kg", "2.5kg", "10kg"] },
 
   // Fruits
-  { id: "strawberry", en: "IQF Strawberry", ar: "فراولة مجمدة (IQF)", cat: "fruits", image: "/products/strawberry.jpg", packs: ["400g", "1kg", "2.5kg", "10kg"] },
+  { id: "strawberry", en: "IQF Strawberry", ar: "فراولة مجمدة (IQF)", cat: "fruits", image: "/products/strawberry.jpg?v=2", packs: ["400g", "1kg", "2.5kg", "10kg"] },
   { id: "mango", en: "Frozen Mango", ar: "مانجو مجمدة", cat: "fruits", image: "/products/mango.jpg", packs: ["400g", "1kg", "2.5kg", "10kg"] },
   { id: "pomegranate", en: "Pomegranate Arils", ar: "رمان فرط", cat: "fruits", image: "/products/pomegranate.jpg", packs: ["400g", "1kg", "2.5kg", "10kg"] },
   { id: "apricots", en: "Frozen Apricots", ar: "مشمش مجمد", cat: "fruits", image: "/products/apricots.jpg", packs: ["400g", "1kg", "2.5kg", "10kg"] },
