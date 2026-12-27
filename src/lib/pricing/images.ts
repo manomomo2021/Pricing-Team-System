@@ -15,7 +15,8 @@ const IMAGE_RULES: Array<[RegExp, string]> = [
   [/mango/i, "mango.jpg"],
   [/molokhia\s*leaves?/i, "molokhia-leaves.jpg"],
   [/molokhia|molokhoia/i, "minced-molokhia.jpg"],
-  [/mixed\s*berries?|berr/i, "mixed-berries.jpg"],
+  [/strawberr/i, "strawberry.jpg?v=2"],
+  [/mixed\s*berries?|blackberr|blueberr|raspberr/i, "mixed-berries.jpg"],
   [/okra\s*extra/i, "okra-extra.jpg"],
   [/okra\s*fine/i, "okra-fine.jpg"],
   [/okra\s*zero/i, "okra-zero.jpg"],
@@ -23,7 +24,6 @@ const IMAGE_RULES: Array<[RegExp, string]> = [
   [/onion/i, "onion.jpg"],
   [/pomegranate/i, "pomegranate.jpg"],
   [/spinach|spanich/i, "spinach.jpg"],
-  [/strawberr/i, "strawberry.jpg?v=2"],
   [/sweet\s*corn|corn/i, "sweet-corn.jpg"],
 ];
 
