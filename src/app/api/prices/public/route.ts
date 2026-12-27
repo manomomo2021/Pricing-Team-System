@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { PRICING_CONFIG } from "@/lib/config";
 import { groupCatalog } from "@/lib/pricing/formatter";
+import { productImagePath } from "@/lib/pricing/images";
 import { getControl, getPublishedProducts } from "@/lib/pricing/service";
 
 export const runtime = "nodejs";
@@ -30,6 +31,7 @@ export async function GET() {
       ar: it.ar,
       emoji: it.emoji,
       category: it.category,
+      image: productImagePath(it.en),
       packs,
     };
   });

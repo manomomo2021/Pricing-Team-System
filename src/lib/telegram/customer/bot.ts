@@ -3,6 +3,7 @@ import { getDb, schema } from "@/db";
 import type { PackCode } from "@/db/schema";
 import { findItems, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { escHtml, formatCustomerCard } from "@/lib/pricing/formatter";
+import { productImageUrl } from "@/lib/pricing/images";
 import { getControl, getUserRole } from "@/lib/pricing/service";
 import { transcribeVoiceWithGemini } from "@/lib/telegram/voice";
 import { adminIds, notifyAdmins } from "./admin";
@@ -338,6 +339,20 @@ export function buildCustomerBot(token: string) {
         ui.categoryPager(cat, page, total)
       )
     );
+  });
+
+  bot.callbackQuery(/^img:([^:]+)$/, async (ctx) => {
+    const pid = ctx.match[1];
+    const catalog = await loadCatalog();
+    const item = catalog.byPid.get(pid);
+    if (!item) return safeAnswer(ctx, "⚠️ Product not found", true);
+    const imgUrl = productImageUrl(item.en);
+    if (!imgUrl) return safeAnswer(ctx, "📷 لا توجد صورة مضافة لهذا الصنف بعد", true);
+    await safeAnswer(ctx, "📸 جاري إرسال الصورة...");
+    await ctx.replyWithPhoto(imgUrl, {
+      caption: `${item.emoji} <b>${escHtml(item.ar)}</b>  ·  <i>${escHtml(item.en)}</i>`,
+      parse_mode: "HTML",
+    });
   });
 
   // Product card, favorite toggle and "add to quote" share one handler.

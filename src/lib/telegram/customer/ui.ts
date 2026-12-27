@@ -131,6 +131,7 @@ export function productMenu(
   ]);
   rows.push([
     btn(session.favorites.includes(pid) ? t.favRemove : t.favAdd, `fav:${pid}:${pk}:${del}`),
+    btn("📸 صورة المنتج", `img:${pid}`),
   ]);
   rows.push([btn(t.quoteAdd, `qadd:${pid}:${pk}:${del}`, "success")]);
   if (session.quote.length) rows.push([btn(`${t.quoteBtn} (${session.quote.length})`, "quote")]);

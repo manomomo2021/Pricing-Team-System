@@ -8,6 +8,7 @@ interface PublicProduct {
   ar: string;
   emoji: string;
   category: "vegetables" | "fruits" | "specialty";
+  image?: string | null;
   packs: Record<string, { FOB: number | null; EXW: number | null; CFR: number | null; CIF: number | null }>;
 }
 
@@ -147,8 +148,12 @@ export default function MiniAppPage() {
                 >
                   <div className="flex items-start justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-white/10 grid place-items-center text-xl">
-                        {p.emoji}
+                      <div className="w-12 h-12 rounded-xl bg-white/10 grid place-items-center text-xl overflow-hidden shrink-0">
+                        {p.image ? (
+                          <img src={p.image} alt={p.en} className="w-full h-full object-cover" loading="lazy" />
+                        ) : (
+                          p.emoji
+                        )}
                       </div>
                       <div>
                         <div className="font-bold text-sm">{isAr ? p.ar : p.en}</div>

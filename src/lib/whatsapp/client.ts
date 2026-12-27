@@ -46,6 +46,17 @@ export async function sendWhatsAppText(to: string, body: string) {
   });
 }
 
+export async function sendWhatsAppImage(to: string, imageUrl: string, caption?: string) {
+  return sendGraphPayload({
+    to,
+    type: "image",
+    image: {
+      link: imageUrl,
+      ...(caption ? { caption: caption.slice(0, 1024) } : {}),
+    },
+  });
+}
+
 export async function sendWhatsAppButtons(
   to: string,
   bodyText: string,

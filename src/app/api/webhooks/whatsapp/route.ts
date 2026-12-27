@@ -7,6 +7,7 @@ import { PACK_ORDER, PRICING_CONFIG } from "@/lib/config";
 import { generateQuotationPdfBuffer, type QuotePdfRow } from "@/lib/pdf/quotation-pdf";
 import { cleanItemAr, findItems, normalize, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { emojiFor, fmtNum, groupCatalog } from "@/lib/pricing/formatter";
+import { productImageUrl } from "@/lib/pricing/images";
 import { getControl, getPublishedProducts } from "@/lib/pricing/service";
 import type { DeliveryTerm, ProductRecord } from "@/lib/pricing/types";
 import { transcribeAudioBase64WithGemini } from "@/lib/telegram/voice";
@@ -14,6 +15,7 @@ import {
   downloadWhatsAppMediaBase64,
   sendWhatsAppButtons,
   sendWhatsAppDocument,
+  sendWhatsAppImage,
   sendWhatsAppList,
   sendWhatsAppText,
   verifyWhatsAppSignature,
@@ -588,8 +590,17 @@ async function sendProductCard(
   pid: string,
   pack: string | null,
   delivery: DeliveryTerm | null,
-  prefix = ""
+  prefix = "",
+  withImage = true
 ) {
+  if (withImage && records.length > 0) {
+    const imgUrl = productImageUrl(records[0].itemNameEn);
+    if (imgUrl) {
+      const ar = cleanItemAr(records[0].itemNameAr);
+      const caption = ar ? `${emojiFor(records[0].itemNameEn)} *${ar}* — _${records[0].itemNameEn}_` : records[0].itemNameEn;
+      await sendWhatsAppImage(to, imgUrl, caption).catch(() => {});
+    }
+  }
   const card = `${prefix}${formatProductCard(records, pack, delivery)}`;
   const pk = pack ?? "all";
   const buttons =
@@ -684,7 +695,7 @@ async function handleIncoming(to: string, rawText: string, prefix = "", profileN
     }
     const itemRecs = recs.filter((r) => r.itemNameEn.toLowerCase() === item.en.toLowerCase());
     const validDel = ["FOB", "EXW", "CFR", "CIF"].includes(delCode) ? (delCode as DeliveryTerm) : null;
-    await sendProductCard(to, itemRecs, pid, pk === "all" ? null : pk, validDel, prefix);
+    await sendProductCard(to, itemRecs, pid, pk === "all" ? null : pk, validDel, prefix, !validDel);
     return;
   }
 
