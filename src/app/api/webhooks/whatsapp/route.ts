@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { getDb, schema } from "@/db";
 import { PACK_ORDER, PRICING_CONFIG } from "@/lib/config";
 import { cleanItemAr, findItems, parseQuery, pickItem } from "@/lib/pricing/arabic";
 import { emojiFor, fmtNum, groupCatalog } from "@/lib/pricing/formatter";
@@ -31,6 +33,124 @@ const PACK_LABEL: Record<string, string> = {
 };
 
 const pidOf = (key: string) => createHash("sha1").update(key).digest("hex").slice(0, 10);
+
+// Admin WhatsApp numbers who receive & approve/reject join requests (never blocked themselves).
+function waAdminPhones(): string[] {
+  const raw = process.env.WHATSAPP_ADMIN_PHONES?.trim() || "201124322424";
+  return raw
+    .split(",")
+    .map((s) => s.replace(/\D/g, ""))
+    .filter(Boolean);
+}
+
+const toNumericId = (phone: string): number | null => {
+  const digits = phone.replace(/\D/g, "");
+  const n = Number(digits);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+};
+
+async function checkOrRequestAccess(phone: string, profileName: string): Promise<boolean> {
+  const admins = waAdminPhones();
+  const cleanPhone = phone.replace(/\D/g, "");
+  if (admins.includes(cleanPhone)) return true;
+
+  const numId = toNumericId(cleanPhone);
+  if (!numId) return false;
+
+  const db = getDb();
+  const existing = await db
+    .select({ accessStatus: schema.usersRoles.accessStatus })
+    .from(schema.usersRoles)
+    .where(eq(schema.usersRoles.chatId, numId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    const st = existing[0].accessStatus;
+    if (st === "approved") return true;
+    if (st === "rejected") {
+      await sendWhatsAppText(
+        cleanPhone,
+        "⛔ عذراً، غير مصرّح لك باستخدام هذا البوت حالياً."
+      );
+      return false;
+    }
+    // Still pending
+    await sendWhatsAppText(
+      cleanPhone,
+      "⏳ *طلب انضمامك قيد المراجعة*\nسيصلك إشعار على واتساب فور موافقة الإدارة."
+    );
+    return false;
+  }
+
+  // First time: insert as pending & notify WhatsApp admins with Approve / Reject buttons
+  await db
+    .insert(schema.usersRoles)
+    .values({
+      chatId: numId,
+      fullName: profileName || `WA +${cleanPhone}`,
+      username: `wa:+${cleanPhone}`,
+      role: "staff",
+      accessStatus: "pending",
+    })
+    .onConflictDoNothing();
+
+  await sendWhatsAppText(
+    cleanPhone,
+    "🔒 *FARM FREEZ — بوابة العملاء الخاصة*\n\n" +
+      "تم استلام طلب انضمامك بنجاح ✅\n" +
+      "سيتم تفعيل حسابك فور موافقة الإدارة وسنبلغك مباشرةً."
+  );
+
+  for (const adminPhone of admins) {
+    await sendWhatsAppButtons(
+      adminPhone,
+      `📩 *طلب انضمام جديد على واتساب*\n\n` +
+        `👤 الاسم: *${profileName || "غير معروف"}*\n` +
+        `📱 الرقم: *+${cleanPhone}*\n\n` +
+        `هل تريد الموافقة على دخوله لبوت الأسعار؟`,
+      [
+        { id: `wa_approve:${cleanPhone}`, title: "✅ موافقة" },
+        { id: `wa_reject:${cleanPhone}`, title: "❌ رفض" },
+      ],
+      "🔒 طلب صلاحية جديد"
+    );
+  }
+  return false;
+}
+
+async function handleAdminDecision(adminPhone: string, action: "approve" | "reject", targetPhone: string) {
+  const admins = waAdminPhones();
+  const cleanAdmin = adminPhone.replace(/\D/g, "");
+  if (!admins.includes(cleanAdmin)) {
+    await sendWhatsAppText(cleanAdmin, "⛔ هذا الإجراء للمدير فقط.");
+    return;
+  }
+  const cleanTarget = targetPhone.replace(/\D/g, "");
+  const numId = toNumericId(cleanTarget);
+  if (!numId) return;
+
+  const db = getDb();
+  const newStatus = action === "approve" ? "approved" : "rejected";
+  await db
+    .update(schema.usersRoles)
+    .set({ accessStatus: newStatus, updatedAt: new Date() })
+    .where(eq(schema.usersRoles.chatId, numId));
+
+  if (action === "approve") {
+    await sendWhatsAppText(cleanAdmin, `✅ تمت الموافقة على دخول *+${cleanTarget}* بنجاح.`);
+    await sendWhatsAppText(
+      cleanTarget,
+      "🎉 *تم قبول طلب انضمامك إلى FARM FREEZ!*\nيمكنك الآن تصفّح الأسعار في أي وقت."
+    );
+    await sendHome(cleanTarget);
+  } else {
+    await sendWhatsAppText(cleanAdmin, `❌ تم رفض طلب *+${cleanTarget}*.`);
+    await sendWhatsAppText(
+      cleanTarget,
+      "عذراً، لم يتم قبول طلب الانضمام في الوقت الحالي."
+    );
+  }
+}
 
 function termPrice(r: ProductRecord, term: DeliveryTerm): number | null {
   if (!r.isValid) return null;
@@ -227,9 +347,26 @@ async function sendProductCard(
   await sendWhatsAppButtons(to, card, buttons, undefined, "FARM FREEZ · Arabian Company");
 }
 
-async function handleIncoming(to: string, rawText: string, prefix = "") {
+async function handleIncoming(to: string, rawText: string, prefix = "", profileName = "") {
   const text = rawText.trim();
   if (!text) return;
+
+  // Admin approve / reject button handlers (checked before access gate)
+  const approveMatch = text.match(/^wa_approve:(\d+)$/);
+  if (approveMatch) {
+    await handleAdminDecision(to, "approve", approveMatch[1]);
+    return;
+  }
+  const rejectMatch = text.match(/^wa_reject:(\d+)$/);
+  if (rejectMatch) {
+    await handleAdminDecision(to, "reject", rejectMatch[1]);
+    return;
+  }
+
+  // Closed-bot approval gate: require manager approval for non-admin numbers
+  if (!(await checkOrRequestAccess(to, profileName))) {
+    return;
+  }
 
   if (text === "menu:home" || GREETING_RE.test(text)) {
     await sendHome(to);
@@ -356,6 +493,10 @@ interface WhatsAppWebhookPayload {
   entry?: Array<{
     changes?: Array<{
       value?: {
+        contacts?: Array<{
+          wa_id?: string;
+          profile?: { name?: string };
+        }>;
         messages?: Array<{
           from?: string;
           type?: string;
@@ -383,17 +524,26 @@ export async function POST(req: NextRequest) {
     const body = JSON.parse(rawBody) as WhatsAppWebhookPayload;
     for (const entry of body.entry ?? []) {
       for (const change of entry.changes ?? []) {
+        const contactNames = new Map<string, string>();
+        for (const c of change.value?.contacts ?? []) {
+          if (c.wa_id && c.profile?.name) {
+            contactNames.set(c.wa_id.replace(/\D/g, ""), c.profile.name);
+          }
+        }
         for (const msg of change.value?.messages ?? []) {
           const from = msg.from;
           if (!from) continue;
+          const profileName = contactNames.get(from.replace(/\D/g, "")) ?? "";
 
           if (msg.type === "audio" && msg.audio?.id) {
             try {
+              const allowed = await checkOrRequestAccess(from, profileName);
+              if (!allowed) continue;
               const { base64, mimeType } = await downloadWhatsAppMediaBase64(msg.audio.id);
               const heard = await transcribeAudioBase64WithGemini(base64, mimeType);
               if (heard) {
                 console.log("[whatsapp-webhook] voice:", { from, heard: heard.slice(0, 80) });
-                await handleIncoming(from, heard, `🎙 _«${heard}»_\n\n`);
+                await handleIncoming(from, heard, `🎙 _«${heard}»_\n\n`, profileName);
               } else {
                 await sendWhatsAppText(from, "🎙 لم أتمكن من سماع الصوت بوضوح، جرّب مرة أخرى أو اكتب اسم الصنف نصاً.");
               }
@@ -417,7 +567,7 @@ export async function POST(req: NextRequest) {
 
           if (text) {
             console.log("[whatsapp-webhook] incoming:", { from, type: msg.type, text: text.slice(0, 80) });
-            await handleIncoming(from, text);
+            await handleIncoming(from, text, "", profileName);
           }
         }
       }
