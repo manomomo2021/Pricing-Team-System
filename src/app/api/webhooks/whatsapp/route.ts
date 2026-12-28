@@ -206,10 +206,68 @@ async function sendHeroAdDashboard(phone: string) {
 
 const quotePassword = () => (process.env.WHATSAPP_QUOTE_PASSWORD?.trim() || "pdf2026");
 
+interface WaQuoteItem {
+  itemEn: string;
+  pack: PackCode;
+  customMixPcts?: number[];
+}
+
 interface WaQuoteSession {
   customer: string;
-  items: Array<{ itemEn: string; pack: PackCode }>;
+  items: WaQuoteItem[];
   skipped: string[];
+  editingItemIdx?: number;
+}
+
+const toEnglishDigits = (s: string) =>
+  s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+
+function resolveMixInfo(
+  item: WaQuoteItem,
+  recs: Awaited<ReturnType<typeof getPublishedProducts>>
+): Array<{ name: string; pct: number; productKey: string }> | null {
+  const byKey = new Map(recs.map((r) => [r.productKey, r]));
+  const rec = recs.find(
+    (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
+  );
+  if (!rec?.mixFormula?.length) return null;
+  const hasCustom =
+    Array.isArray(item.customMixPcts) && item.customMixPcts.length === rec.mixFormula.length;
+  return rec.mixFormula.map((c, idx) => ({
+    name: byKey.get(c.productKey)?.itemNameEn ?? c.productKey,
+    pct: hasCustom ? item.customMixPcts![idx] : c.pct,
+    productKey: c.productKey,
+  }));
+}
+
+async function promptMixPercentages(to: string, sess: WaQuoteSession, itemIdx: number) {
+  const recs = await getPublishedProducts();
+  const item = sess.items[itemIdx];
+  const mix = item ? resolveMixInfo(item, recs) : null;
+  if (!item || !mix?.length) {
+    await setWaQuoteSession(to, "delivery", { ...sess, editingItemIdx: undefined });
+    await sendQuoteDeliveryDrawer(to, { ...sess, editingItemIdx: undefined });
+    return;
+  }
+  await setWaQuoteSession(to, "mix_pct", { ...sess, editingItemIdx: itemIdx });
+  const lines = mix.map((m, i) => `${i + 1}. ${m.name} — *${m.pct}%*`).join("\n");
+  const example =
+    mix.length === 2
+      ? "50 50"
+      : mix.length === 3
+        ? "40 40 20"
+        : mix.map(() => Math.round(100 / mix.length)).join(" ");
+  await sendWhatsAppButtons(
+    to,
+    `🧪 *تعديل نسب الخلطة:*\n${item.itemEn} (${PACK_LABEL[item.pack] ?? item.pack})\n\n` +
+      `الترتيب الحالي:\n${lines}\n\n` +
+      `✍️ *اكتب النسب الجديدة بنفس الترتيب* (مجموعها = *100%*):\n` +
+      `_مثال:_ \`${example}\` أو \`${example.replace(/ /g, "/")}\``,
+    [
+      { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+      { id: "wq:cancel", title: "✕ إلغاء" },
+    ]
+  );
 }
 
 async function getWaQuoteSession(phone: string): Promise<{ step: string; state: WaQuoteSession } | null> {
@@ -251,12 +309,35 @@ async function clearWaQuoteSession(phone: string) {
 }
 
 async function sendQuoteDeliveryDrawer(to: string, merged: WaQuoteSession) {
+  const recs = await getPublishedProducts();
+  let hasMix = false;
   const summary = merged.items
-    .map((i) => `• ${i.itemEn} — ${PACK_LABEL[i.pack] ?? i.pack}`)
+    .map((i) => {
+      const mix = resolveMixInfo(i, recs);
+      if (mix?.length) {
+        hasMix = true;
+        const pctTag = mix.map((m) => `${m.name} ${m.pct}%`).join(" + ");
+        const edited = i.customMixPcts?.length ? " _(معدّلة)_" : "";
+        return `• ${i.itemEn} — ${PACK_LABEL[i.pack] ?? i.pack}\n   🧪 ${pctTag}${edited}`;
+      }
+      return `• ${i.itemEn} — ${PACK_LABEL[i.pack] ?? i.pack}`;
+    })
     .join("\n");
   const warn = merged.skipped.length
     ? `\n\n⚠️ *لم يُضَف:*\n${merged.skipped.map((s) => `• ${s}`).join("\n")}`
     : "";
+  const optionRows: Array<{ id: string; title: string; description: string }> = [];
+  if (hasMix) {
+    optionRows.push({
+      id: "wq:mix",
+      title: "🧪 تعديل نسب الخلطة",
+      description: "تحديد نسبة كل صنف (بسلة وجزر / مشكل)",
+    });
+  }
+  optionRows.push(
+    { id: "wq:more", title: "➕ إضافة منتجات أخرى", description: "أضف أصناف إضافية لنفس العرض" },
+    { id: "wq:cancel", title: "✕ إلغاء", description: "إلغاء عرض السعر الحالي" }
+  );
   await sendWhatsAppList(
     to,
     `👤 *العميل:* ${merged.customer}\n\n${summary}${warn}\n\nاختر طريقة التسليم لإصدار ملف الـ PDF:`,
@@ -273,10 +354,7 @@ async function sendQuoteDeliveryDrawer(to: string, merged: WaQuoteSession) {
       },
       {
         title: "خيارات",
-        rows: [
-          { id: "wq:more", title: "➕ إضافة منتجات أخرى", description: "أضف أصناف إضافية لنفس العرض" },
-          { id: "wq:cancel", title: "✕ إلغاء", description: "إلغاء عرض السعر الحالي" },
-        ],
+        rows: optionRows,
       },
     ],
     "📄 عرض سعر PDF جاهز",
@@ -412,6 +490,58 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
     return true;
   }
 
+  if (trimmed === "wq:back_del") {
+    const sess = await getWaQuoteSession(cleanPhone);
+    if (!sess) return false;
+    const nextState: WaQuoteSession = { ...sess.state, editingItemIdx: undefined };
+    await setWaQuoteSession(cleanPhone, "delivery", nextState);
+    await sendQuoteDeliveryDrawer(cleanPhone, nextState);
+    return true;
+  }
+
+  if (trimmed === "wq:mix") {
+    const sess = await getWaQuoteSession(cleanPhone);
+    if (!sess) return false;
+    const recs = await getPublishedProducts();
+    const mixEntries = sess.state.items
+      .map((item, idx) => ({ item, idx, mix: resolveMixInfo(item, recs) }))
+      .filter((x) => x.mix && x.mix.length > 0);
+    if (!mixEntries.length) {
+      await sendQuoteDeliveryDrawer(cleanPhone, sess.state);
+      return true;
+    }
+    if (mixEntries.length === 1) {
+      await promptMixPercentages(cleanPhone, sess.state, mixEntries[0].idx);
+      return true;
+    }
+    await sendWhatsAppList(
+      cleanPhone,
+      "🧪 *اختر الخلطة التي تريد تعديل نسب مكوناتها:*",
+      "اختيار الخلطة",
+      [
+        {
+          title: "أصناف الخلطات في العرض",
+          rows: mixEntries.slice(0, 10).map((x) => ({
+            id: `wq:mix_pick:${x.idx}`,
+            title: `${x.item.itemEn}`.slice(0, 24),
+            description: x.mix!.map((m) => `${m.name} ${m.pct}%`).join(" + ").slice(0, 72),
+          })),
+        },
+      ],
+      "🧪 تعديل نسب الخلطات",
+      "FARM FREEZ · Private Admin Mode"
+    );
+    return true;
+  }
+
+  const mixPickMatch = trimmed.match(/^wq:mix_pick:(\d+)$/);
+  if (mixPickMatch) {
+    const sess = await getWaQuoteSession(cleanPhone);
+    if (!sess) return false;
+    await promptMixPercentages(cleanPhone, sess.state, Number(mixPickMatch[1]));
+    return true;
+  }
+
   const delMatch = trimmed.match(/^wq:del:(FOB|EXW|CFR|CIF)$/);
   if (delMatch) {
     const delivery = delMatch[1] as DeliveryTerm;
@@ -431,18 +561,25 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
           (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
         );
         if (!rec) continue;
-        const price = termPrice(rec, delivery);
+        let price = termPrice(rec, delivery);
         if (price === null) continue;
 
         let mixItems: QuotePdfRow["mixItems"];
         if (rec.mixFormula?.length) {
+          const hasCustom =
+            Array.isArray(item.customMixPcts) && item.customMixPcts.length === rec.mixFormula.length;
           mixItems = rec.mixFormula
-            .map((c) => {
+            .map((c, idx) => {
               const ing = byKey.get(c.productKey);
               const ip = ing && ing.isValid ? termPrice(ing, delivery) : null;
-              return ing && ip !== null ? { name: ing.itemNameEn, pct: c.pct, priceUsdTon: ip } : null;
+              const pct = hasCustom ? item.customMixPcts![idx] : c.pct;
+              return ing && ip !== null ? { name: ing.itemNameEn, pct, priceUsdTon: ip } : null;
             })
             .filter((x): x is NonNullable<typeof x> => x !== null);
+          if (hasCustom && mixItems.length === rec.mixFormula.length) {
+            const weighted = mixItems.reduce((s, m) => s + (m.priceUsdTon * m.pct) / 100, 0);
+            if (weighted > 0) price = Math.round(weighted * 100) / 100;
+          }
         }
         rows.push({ name: rec.itemNameEn, pack: rec.pack, priceUsdTon: price, mixItems });
       }
@@ -544,6 +681,68 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
     };
     await setWaQuoteSession(cleanPhone, "delivery", merged);
     await sendQuoteDeliveryDrawer(cleanPhone, merged);
+    return true;
+  }
+
+  if (sess.step === "mix_pct") {
+    const idx = sess.state.editingItemIdx;
+    const recs = await getPublishedProducts();
+    const item = idx !== undefined ? sess.state.items[idx] : undefined;
+    const mix = item ? resolveMixInfo(item, recs) : null;
+    if (idx === undefined || !item || !mix?.length) {
+      const nextState: WaQuoteSession = { ...sess.state, editingItemIdx: undefined };
+      await setWaQuoteSession(cleanPhone, "delivery", nextState);
+      await sendQuoteDeliveryDrawer(cleanPhone, nextState);
+      return true;
+    }
+
+    const nums = toEnglishDigits(trimmed)
+      .match(/\d+(?:\.\d+)?/g)
+      ?.map(Number) ?? [];
+
+    if (nums.length !== mix.length) {
+      await sendWhatsAppButtons(
+        cleanPhone,
+        `${prefix}⚠️ يجب إدخال *${mix.length} أرقام* بالترتيب التالي:\n` +
+          mix.map((m, i) => `${i + 1}. ${m.name}`).join("\n") +
+          `\n\n_مثال:_ \`${mix.length === 2 ? "60 40" : mix.length === 3 ? "50 30 20" : "25 25 25 25"}\``,
+        [
+          { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+          { id: "wq:cancel", title: "✕ إلغاء" },
+        ]
+      );
+      return true;
+    }
+
+    const total = nums.reduce((s, n) => s + n, 0);
+    if (nums.some((n) => n < 0) || Math.abs(total - 100) > 0.1) {
+      await sendWhatsAppButtons(
+        cleanPhone,
+        `${prefix}⚠️ مجموع النسب حالياً *${Math.round(total * 100) / 100}%* — لازم يكون المجموع *100%* بالضبط.\nحاول مرة أخرى:`,
+        [
+          { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+          { id: "wq:cancel", title: "✕ إلغاء" },
+        ]
+      );
+      return true;
+    }
+
+    const updatedItems = sess.state.items.map((it, i) =>
+      i === idx ? { ...it, customMixPcts: nums } : it
+    );
+    const nextState: WaQuoteSession = {
+      ...sess.state,
+      items: updatedItems,
+      editingItemIdx: undefined,
+    };
+    await setWaQuoteSession(cleanPhone, "delivery", nextState);
+    await sendWhatsAppText(
+      cleanPhone,
+      `✅ *تم تحديث نسب ${item.itemEn}:*\n` +
+        mix.map((m, i) => `• ${m.name}: *${nums[i]}%*`).join("\n") +
+        `\n\nسيتم حساب سعر الطن وجدول الخلطة في الـ PDF بهذه النسب.`
+    );
+    await sendQuoteDeliveryDrawer(cleanPhone, nextState);
     return true;
   }
 
