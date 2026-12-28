@@ -54,6 +54,73 @@ const toNumericId = (phone: string): number | null => {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 };
 
+/* ───────────── Admin-Only Website Hero Ad Manager (image / video) ───────────── */
+
+const HERO_AD_BOT = "admin" as const;
+const HERO_AD_KEY = 0; // singleton row in bot_sessions storing active hero media
+const HERO_AD_TRIGGER_RE = /^\s*[اإآ]علان\s+جديد\s*$/;
+
+async function isWaitingHeroAd(phone: string): Promise<boolean> {
+  const numId = toNumericId(phone);
+  if (!numId) return false;
+  const rows = await getDb()
+    .select({ step: schema.botSessions.step })
+    .from(schema.botSessions)
+    .where(and(eq(schema.botSessions.botName, HERO_AD_BOT), eq(schema.botSessions.chatId, numId)))
+    .limit(1);
+  return rows[0]?.step === "await_hero_ad";
+}
+
+async function setWaitingHeroAd(phone: string, waiting: boolean) {
+  const numId = toNumericId(phone);
+  if (!numId) return;
+  if (!waiting) {
+    await getDb()
+      .delete(schema.botSessions)
+      .where(and(eq(schema.botSessions.botName, HERO_AD_BOT), eq(schema.botSessions.chatId, numId)));
+    return;
+  }
+  await getDb()
+    .insert(schema.botSessions)
+    .values({
+      botName: HERO_AD_BOT,
+      chatId: numId,
+      step: "await_hero_ad",
+      stateJson: { updatedAt: new Date().toISOString() },
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [schema.botSessions.botName, schema.botSessions.chatId],
+      set: { step: "await_hero_ad", updatedAt: new Date() },
+    });
+}
+
+async function saveHeroMedia(mediaId: string, type: "image" | "video", mimeType: string) {
+  await getDb()
+    .insert(schema.botSessions)
+    .values({
+      botName: HERO_AD_BOT,
+      chatId: HERO_AD_KEY,
+      step: "hero_ad",
+      stateJson: { mediaId, type, mimeType, updatedAt: new Date().toISOString() },
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [schema.botSessions.botName, schema.botSessions.chatId],
+      set: {
+        step: "hero_ad",
+        stateJson: { mediaId, type, mimeType, updatedAt: new Date().toISOString() },
+        updatedAt: new Date(),
+      },
+    });
+}
+
+async function clearHeroMedia() {
+  await getDb()
+    .delete(schema.botSessions)
+    .where(and(eq(schema.botSessions.botName, HERO_AD_BOT), eq(schema.botSessions.chatId, HERO_AD_KEY)));
+}
+
 /* ───────────── Admin-Only PDF Quotation Wizard (password-protected) ───────────── */
 
 const quotePassword = () => (process.env.WHATSAPP_QUOTE_PASSWORD?.trim() || "pdf2026");
@@ -143,6 +210,38 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
 
   const trimmed = text.trim();
   const pw = quotePassword();
+
+  // Website Hero Ad trigger ("اعلان جديد") — admin phone ONLY
+  if (HERO_AD_TRIGGER_RE.test(trimmed)) {
+    await setWaitingHeroAd(cleanPhone, true);
+    await sendWhatsAppButtons(
+      cleanPhone,
+      `📢 *تحديث إعلان الواجهة الرئيسية للموقع*\n\n` +
+        `ابعت الآن *صورة* أو *فيديو* جديد ليظهر فوراً مكان الصورة الرئيسية على الموقع!`,
+      [
+        { id: "wa_ad:reset", title: "↺ الصورة الافتراضية" },
+        { id: "wa_ad:cancel", title: "✕ إلغاء" },
+      ],
+      "🖼️ إدارة إعلان الموقع",
+      "FARM FREEZ · Private Admin Mode"
+    );
+    return true;
+  }
+
+  if (trimmed === "wa_ad:cancel") {
+    await setWaitingHeroAd(cleanPhone, false);
+    await sendWhatsAppText(cleanPhone, "تم إلغاء تحديث الإعلان. ✅");
+    return true;
+  }
+
+  if (trimmed === "wa_ad:reset") {
+    await Promise.all([clearHeroMedia(), setWaitingHeroAd(cleanPhone, false)]);
+    await sendWhatsAppText(
+      cleanPhone,
+      "↺ *تم الرجوع للصورة الافتراضية للموقع بنجاح!*\nhttps://pricing-team-system.vercel.app/website/index.html"
+    );
+    return true;
+  }
 
   // Password trigger opens a fresh PDF quotation wizard
   if (trimmed === pw) {
@@ -784,6 +883,8 @@ interface WhatsAppWebhookPayload {
           type?: string;
           text?: { body?: string };
           audio?: { id?: string };
+          image?: { id?: string; mime_type?: string };
+          video?: { id?: string; mime_type?: string };
           interactive?: {
             type?: string;
             button_reply?: { id?: string; title?: string };
@@ -816,6 +917,30 @@ export async function POST(req: NextRequest) {
           const from = msg.from;
           if (!from) continue;
           const profileName = contactNames.get(from.replace(/\D/g, "")) ?? "";
+          const cleanFrom = from.replace(/\D/g, "");
+
+          // Admin-only Hero Ad media upload (photo or video) when waiting after "اعلان جديد"
+          if (
+            waAdminPhones().includes(cleanFrom) &&
+            ((msg.type === "image" && msg.image?.id) || (msg.type === "video" && msg.video?.id)) &&
+            (await isWaitingHeroAd(cleanFrom))
+          ) {
+            const mediaType = msg.type === "video" ? "video" : "image";
+            const mediaId = (mediaType === "video" ? msg.video?.id : msg.image?.id) ?? "";
+            const mimeType =
+              (mediaType === "video" ? msg.video?.mime_type : msg.image?.mime_type) ??
+              (mediaType === "video" ? "video/mp4" : "image/jpeg");
+            await Promise.all([
+              saveHeroMedia(mediaId, mediaType, mimeType),
+              setWaitingHeroAd(cleanFrom, false),
+            ]);
+            await sendWhatsAppText(
+              cleanFrom,
+              `✅ *تم تحديث إعلان الواجهة الرئيسية بنجاح!* (${mediaType === "video" ? "فيديو 🎬" : "صورة 🖼️"})\n\n` +
+                `شاهد التحديث الآن على الموقع:\nhttps://pricing-team-system.vercel.app/website/index.html`
+            );
+            continue;
+          }
 
           if (msg.type === "audio" && msg.audio?.id) {
             try {
