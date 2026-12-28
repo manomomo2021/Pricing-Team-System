@@ -8,17 +8,46 @@ export const dynamic = "force-dynamic";
 const HERO_BOT_NAME = "admin" as const;
 const HERO_CHAT_ID = 0;
 
-interface HeroMediaRecord {
+export interface HeroAdItem {
+  id: string;
   mediaId: string;
   type: "image" | "video";
   mimeType: string;
-  updatedAt: string;
+  addedAt: string;
+}
+
+interface StoredHeroState {
+  items?: HeroAdItem[];
+  // Legacy single-item fallback
+  mediaId?: string;
+  type?: "image" | "video";
+  mimeType?: string;
+  updatedAt?: string;
+}
+
+function normalizeItems(raw: StoredHeroState | null): HeroAdItem[] {
+  if (!raw) return [];
+  if (Array.isArray(raw.items)) {
+    return raw.items.filter((it) => it && it.mediaId && (it.type === "image" || it.type === "video"));
+  }
+  if (raw.mediaId && (raw.type === "image" || raw.type === "video")) {
+    return [
+      {
+        id: "legacy",
+        mediaId: raw.mediaId,
+        type: raw.type,
+        mimeType: raw.mimeType || (raw.type === "video" ? "video/mp4" : "image/jpeg"),
+        addedAt: raw.updatedAt || new Date().toISOString(),
+      },
+    ];
+  }
+  return [];
 }
 
 /**
- * Serves the live Hero Ad (image or video) uploaded via WhatsApp by admin (`اعلان جديد`).
- * - GET /api/website/hero-media        -> JSON metadata { active, type, url, updatedAt }
- * - GET /api/website/hero-media?raw=1  -> Streams raw bytes from Meta Media API (token stays server-side)
+ * Multi-item Hero Ad Carousel API (images & videos uploaded via WhatsApp `اعلان جديد`).
+ * - GET /api/website/hero-media               -> { active, items: [{ id, type, url, addedAt }] }
+ * - GET /api/website/hero-media?raw=1&id=...  -> Streams raw media bytes from Meta (token stays server-side)
  */
 export async function GET(req: NextRequest) {
   const db = getDb();
@@ -28,25 +57,33 @@ export async function GET(req: NextRequest) {
     .where(and(eq(schema.botSessions.botName, HERO_BOT_NAME), eq(schema.botSessions.chatId, HERO_CHAT_ID)))
     .limit(1);
 
-  const meta = (rows[0]?.stateJson ?? null) as unknown as HeroMediaRecord | null;
-  const active = Boolean(meta?.mediaId && (meta.type === "image" || meta.type === "video"));
+  const items = normalizeItems((rows[0]?.stateJson ?? null) as unknown as StoredHeroState | null);
 
   if (!req.nextUrl.searchParams.get("raw")) {
+    if (!items.length) {
+      return NextResponse.json({ active: false, items: [] }, { headers: { "Cache-Control": "no-store" } });
+    }
+    const pub = items.map((it) => ({
+      id: it.id,
+      type: it.type,
+      addedAt: it.addedAt,
+      url: `/api/website/hero-media?raw=1&id=${encodeURIComponent(it.id)}&v=${encodeURIComponent(it.addedAt)}`,
+    }));
     return NextResponse.json(
-      active && meta
-        ? {
-            active: true,
-            type: meta.type,
-            updatedAt: meta.updatedAt,
-            url: `/api/website/hero-media?raw=1&v=${encodeURIComponent(meta.updatedAt)}`,
-          }
-        : { active: false },
+      {
+        active: true,
+        type: pub[0].type,
+        url: pub[0].url,
+        items: pub,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   }
 
-  if (!active || !meta) {
-    return NextResponse.json({ error: "No active hero media" }, { status: 404 });
+  const targetId = req.nextUrl.searchParams.get("id");
+  const target = targetId ? items.find((it) => it.id === targetId) : items[0];
+  if (!target) {
+    return NextResponse.json({ error: "Hero media not found" }, { status: 404 });
   }
 
   const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
@@ -54,7 +91,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "WHATSAPP_ACCESS_TOKEN missing" }, { status: 500 });
   }
 
-  const metaRes = await fetch(`https://graph.facebook.com/v21.0/${meta.mediaId}`, {
+  const metaRes = await fetch(`https://graph.facebook.com/v21.0/${target.mediaId}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!metaRes.ok) {
@@ -73,7 +110,7 @@ export async function GET(req: NextRequest) {
   }
 
   const buf = await mediaRes.arrayBuffer();
-  const contentType = info.mime_type || meta.mimeType || (meta.type === "video" ? "video/mp4" : "image/jpeg");
+  const contentType = info.mime_type || target.mimeType || (target.type === "video" ? "video/mp4" : "image/jpeg");
 
   return new NextResponse(Buffer.from(buf), {
     status: 200,

@@ -54,11 +54,19 @@ const toNumericId = (phone: string): number | null => {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 };
 
-/* ───────────── Admin-Only Website Hero Ad Manager (image / video) ───────────── */
+/* ───────────── Admin-Only Website Hero Ad Carousel Manager (multi image / video) ───────────── */
 
 const HERO_AD_BOT = "admin" as const;
-const HERO_AD_KEY = 0; // singleton row in bot_sessions storing active hero media
+const HERO_AD_KEY = 0; // singleton row in bot_sessions storing active hero media list
 const HERO_AD_TRIGGER_RE = /^\s*[اإآ]علان\s+جديد\s*$/;
+
+interface HeroAdItem {
+  id: string;
+  mediaId: string;
+  type: "image" | "video";
+  mimeType: string;
+  addedAt: string;
+}
 
 async function isWaitingHeroAd(phone: string): Promise<boolean> {
   const numId = toNumericId(phone);
@@ -95,30 +103,103 @@ async function setWaitingHeroAd(phone: string, waiting: boolean) {
     });
 }
 
-async function saveHeroMedia(mediaId: string, type: "image" | "video", mimeType: string) {
+async function getHeroItems(): Promise<HeroAdItem[]> {
+  const rows = await getDb()
+    .select({ stateJson: schema.botSessions.stateJson })
+    .from(schema.botSessions)
+    .where(and(eq(schema.botSessions.botName, HERO_AD_BOT), eq(schema.botSessions.chatId, HERO_AD_KEY)))
+    .limit(1);
+  const raw = (rows[0]?.stateJson ?? null) as {
+    items?: HeroAdItem[];
+    mediaId?: string;
+    type?: "image" | "video";
+    mimeType?: string;
+    updatedAt?: string;
+  } | null;
+  if (!raw) return [];
+  if (Array.isArray(raw.items)) return raw.items;
+  if (raw.mediaId && (raw.type === "image" || raw.type === "video")) {
+    return [
+      {
+        id: "legacy",
+        mediaId: raw.mediaId,
+        type: raw.type,
+        mimeType: raw.mimeType || (raw.type === "video" ? "video/mp4" : "image/jpeg"),
+        addedAt: raw.updatedAt || new Date().toISOString(),
+      },
+    ];
+  }
+  return [];
+}
+
+async function saveHeroItems(items: HeroAdItem[]) {
+  if (!items.length) {
+    await getDb()
+      .delete(schema.botSessions)
+      .where(and(eq(schema.botSessions.botName, HERO_AD_BOT), eq(schema.botSessions.chatId, HERO_AD_KEY)));
+    return;
+  }
   await getDb()
     .insert(schema.botSessions)
     .values({
       botName: HERO_AD_BOT,
       chatId: HERO_AD_KEY,
       step: "hero_ad",
-      stateJson: { mediaId, type, mimeType, updatedAt: new Date().toISOString() },
+      stateJson: { items, updatedAt: new Date().toISOString() },
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: [schema.botSessions.botName, schema.botSessions.chatId],
       set: {
         step: "hero_ad",
-        stateJson: { mediaId, type, mimeType, updatedAt: new Date().toISOString() },
+        stateJson: { items, updatedAt: new Date().toISOString() },
         updatedAt: new Date(),
       },
     });
 }
 
+async function addHeroMedia(mediaId: string, type: "image" | "video", mimeType: string): Promise<number> {
+  const items = await getHeroItems();
+  const id = `ad_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+  const next: HeroAdItem[] = [
+    ...items.slice(-9), // max 10 ads in carousel
+    { id, mediaId, type, mimeType, addedAt: new Date().toISOString() },
+  ];
+  await saveHeroItems(next);
+  return next.length;
+}
+
+async function removeHeroMediaById(id: string): Promise<number> {
+  const items = await getHeroItems();
+  const next = items.filter((it) => it.id !== id);
+  await saveHeroItems(next);
+  return next.length;
+}
+
 async function clearHeroMedia() {
-  await getDb()
-    .delete(schema.botSessions)
-    .where(and(eq(schema.botSessions.botName, HERO_AD_BOT), eq(schema.botSessions.chatId, HERO_AD_KEY)));
+  await saveHeroItems([]);
+}
+
+async function sendHeroAdDashboard(phone: string) {
+  const items = await getHeroItems();
+  const imgCount = items.filter((i) => i.type === "image").length;
+  const vidCount = items.filter((i) => i.type === "video").length;
+  const statusLine = items.length
+    ? `الإعلانات النشطة الآن: *${items.length}* (${imgCount} صورة · ${vidCount} فيديو)`
+    : "لا توجد إعلانات مضافة — الموقع يعرض *الصورة الافتراضية*.";
+  await sendWhatsAppButtons(
+    phone,
+    `📢 *إدارة إعلانات الواجهة الرئيسية*\n\n` +
+      `${statusLine}\n\n` +
+      `اختر إجراءً بالأسفل:`,
+    [
+      { id: "wa_ad:add", title: "➕ إضافة صور/فيديو" },
+      { id: "wa_ad:list", title: "🗑️ حذف إعلان" },
+      { id: "wa_ad:done", title: "✓ إغلاق" },
+    ],
+    "🖼️ سلايدر إعلان الموقع",
+    "FARM FREEZ · Private Admin Mode"
+  );
 }
 
 /* ───────────── Admin-Only PDF Quotation Wizard (password-protected) ───────────── */
@@ -213,24 +294,77 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
 
   // Website Hero Ad trigger ("اعلان جديد") — admin phone ONLY
   if (HERO_AD_TRIGGER_RE.test(trimmed)) {
+    await sendHeroAdDashboard(cleanPhone);
+    return true;
+  }
+
+  if (trimmed === "wa_ad:add") {
     await setWaitingHeroAd(cleanPhone, true);
     await sendWhatsAppButtons(
       cleanPhone,
-      `📢 *تحديث إعلان الواجهة الرئيسية للموقع*\n\n` +
-        `ابعت الآن *صورة* أو *فيديو* جديد ليظهر فوراً مكان الصورة الرئيسية على الموقع!`,
+      `➕ *وضع رفع الإعلانات مفعّل!*\n\n` +
+        `ابعت الآن *صورة* أو *فيديو* (أو أكثر من واحد ورا بعض) وهيضافوا فوراً في سلايدر الواجهة الرئيسية.\n` +
+        `لما تخلص اضغط *✓ تم*.`,
       [
-        { id: "wa_ad:reset", title: "↺ الصورة الافتراضية" },
-        { id: "wa_ad:cancel", title: "✕ إلغاء" },
-      ],
-      "🖼️ إدارة إعلان الموقع",
-      "FARM FREEZ · Private Admin Mode"
+        { id: "wa_ad:done", title: "✓ تم الانتهاء" },
+        { id: "wa_ad:list", title: "🗑️ حذف إعلان" },
+      ]
     );
     return true;
   }
 
-  if (trimmed === "wa_ad:cancel") {
+  if (trimmed === "wa_ad:list") {
+    const items = await getHeroItems();
+    if (!items.length) {
+      await sendWhatsAppText(cleanPhone, "لا توجد إعلانات حالياً للحذف (الموقع يعرض الصورة الافتراضية).");
+      return true;
+    }
+    const rows = items.slice(0, 8).map((it, idx) => ({
+      id: `wa_ad:del:${it.id}`,
+      title: `🗑️ إعلان #${idx + 1} (${it.type === "video" ? "فيديو" : "صورة"})`,
+      description: `أُضيف: ${it.addedAt.slice(0, 16).replace("T", " ")}`,
+    }));
+    await sendWhatsAppList(
+      cleanPhone,
+      `اختر الإعلان الذي تريد حذفه فقط، أو احذف الكل للرجوع للصورة الافتراضية:`,
+      "🗑️ اختر للحذف",
+      [
+        { title: "الإعلانات النشطة", rows },
+        {
+          title: "خيارات سريعة",
+          rows: [
+            { id: "wa_ad:reset", title: "↺ حذف الكل (الافتراضي)", description: "العودة لصورة البروكلي الأصلية" },
+            { id: "wa_ad:done", title: "✓ إغلاق", description: "العودة للوضع العادي" },
+          ],
+        },
+      ],
+      "🗑️ إدارة وحذف الإعلانات"
+    );
+    return true;
+  }
+
+  if (trimmed.startsWith("wa_ad:del:")) {
+    const targetId = trimmed.slice("wa_ad:del:".length);
+    const remaining = await removeHeroMediaById(targetId);
+    await sendWhatsAppButtons(
+      cleanPhone,
+      `✅ *تم حذف الإعلان بنجاح!*\nالمتبقي الآن: *${remaining}* إعلان.\nhttps://pricing-team-system.vercel.app/website/index.html`,
+      [
+        { id: "wa_ad:list", title: "🗑️ حذف آخر" },
+        { id: "wa_ad:add", title: "➕ إضافة إعلان" },
+        { id: "wa_ad:done", title: "✓ إغلاق" },
+      ]
+    );
+    return true;
+  }
+
+  if (trimmed === "wa_ad:done" || trimmed === "wa_ad:cancel") {
     await setWaitingHeroAd(cleanPhone, false);
-    await sendWhatsAppText(cleanPhone, "تم إلغاء تحديث الإعلان. ✅");
+    const count = (await getHeroItems()).length;
+    await sendWhatsAppText(
+      cleanPhone,
+      `✅ *تم الحفظ وإغلاق وضع الإعلانات.* (${count} إعلان نشط)\nhttps://pricing-team-system.vercel.app/website/index.html`
+    );
     return true;
   }
 
@@ -238,7 +372,7 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
     await Promise.all([clearHeroMedia(), setWaitingHeroAd(cleanPhone, false)]);
     await sendWhatsAppText(
       cleanPhone,
-      "↺ *تم الرجوع للصورة الافتراضية للموقع بنجاح!*\nhttps://pricing-team-system.vercel.app/website/index.html"
+      "↺ *تم حذف جميع الإعلانات والرجوع للصورة الافتراضية!*\nhttps://pricing-team-system.vercel.app/website/index.html"
     );
     return true;
   }
@@ -930,14 +1064,15 @@ export async function POST(req: NextRequest) {
             const mimeType =
               (mediaType === "video" ? msg.video?.mime_type : msg.image?.mime_type) ??
               (mediaType === "video" ? "video/mp4" : "image/jpeg");
-            await Promise.all([
-              saveHeroMedia(mediaId, mediaType, mimeType),
-              setWaitingHeroAd(cleanFrom, false),
-            ]);
-            await sendWhatsAppText(
+            const total = await addHeroMedia(mediaId, mediaType, mimeType);
+            await sendWhatsAppButtons(
               cleanFrom,
-              `✅ *تم تحديث إعلان الواجهة الرئيسية بنجاح!* (${mediaType === "video" ? "فيديو 🎬" : "صورة 🖼️"})\n\n` +
-                `شاهد التحديث الآن على الموقع:\nhttps://pricing-team-system.vercel.app/website/index.html`
+              `✅ *تمت إضافة الإعلان رقم #${total}!* (${mediaType === "video" ? "فيديو 🎬" : "صورة 🖼️"})\n\n` +
+                `ابعت *صورة أو فيديو آخر* لإضافته للسلايدر، أو اضغط *✓ تم*.\nhttps://pricing-team-system.vercel.app/website/index.html`,
+              [
+                { id: "wa_ad:done", title: "✓ تم الانتهاء" },
+                { id: "wa_ad:list", title: "🗑️ حذف إعلان" },
+              ]
             );
             continue;
           }

@@ -543,28 +543,89 @@
     (function () {
       var box = document.querySelector("#heroPortal .hero-portal-inner");
       if (!box) return;
-      var apiUrl = location.origin.indexOf("pricing-team-system.vercel.app") !== -1
-        ? "/api/website/hero-media"
-        : "https://pricing-team-system.vercel.app/api/website/hero-media";
-      fetch(apiUrl, { cache: "no-store" })
+      var baseOrigin = location.origin.indexOf("pricing-team-system.vercel.app") !== -1
+        ? ""
+        : "https://pricing-team-system.vercel.app";
+      fetch(baseOrigin + "/api/website/hero-media", { cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (!d || !d.active || !d.url) return;
-          var mediaUrl = d.url.indexOf("http") === 0 ? d.url : "https://pricing-team-system.vercel.app" + d.url;
+          var items = (d && d.active && Array.isArray(d.items) && d.items.length)
+            ? d.items
+            : (d && d.active && d.url ? [{ id: "0", type: d.type, url: d.url }] : []);
+          if (!items.length) return;
+
+          var glare = box.querySelector("#portalGlare");
           var oldImg = box.querySelector("img");
-          if (d.type === "video") {
-            var v = document.createElement("video");
-            v.src = mediaUrl;
-            v.autoplay = true;
-            v.muted = true;
-            v.loop = true;
-            v.playsInline = true;
-            v.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;";
-            if (oldImg) oldImg.replaceWith(v);
-            else box.prepend(v);
-          } else if (oldImg) {
-            oldImg.src = mediaUrl;
+          if (oldImg) oldImg.remove();
+
+          var idx = 0;
+          var timer = null;
+
+          var dotsWrap = document.createElement("div");
+          dotsWrap.style.cssText = "position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:8;padding:4px 8px;border-radius:999px;background:rgba(4,16,14,0.45);backdrop-filter:blur(6px);";
+
+          var slides = items.map(function (it, i) {
+            var src = it.url.indexOf("http") === 0 ? it.url : "https://pricing-team-system.vercel.app" + it.url;
+            var el;
+            if (it.type === "video") {
+              el = document.createElement("video");
+              el.src = src;
+              el.muted = true;
+              el.playsInline = true;
+              el.preload = "auto";
+              el.loop = items.length === 1;
+              if (items.length > 1) {
+                el.addEventListener("ended", function () { if (idx === i) showSlide(idx + 1); });
+              }
+            } else {
+              el = document.createElement("img");
+              el.src = src;
+              el.alt = "FARM FREEZ Showcase";
+            }
+            el.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 0.55s ease;pointer-events:none;border-radius:inherit;";
+            if (glare) box.insertBefore(el, glare);
+            else box.appendChild(el);
+            return el;
+          });
+
+          var dots = items.length > 1 ? items.map(function (_, i) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.setAttribute("aria-label", "Slide " + (i + 1));
+            b.style.cssText = "width:8px;height:8px;border-radius:999px;border:none;cursor:pointer;padding:0;background:rgba(255,255,255,0.45);transition:all 0.25s ease;";
+            b.addEventListener("click", function () { showSlide(i); });
+            dotsWrap.appendChild(b);
+            return b;
+          }) : [];
+          if (dots.length) box.appendChild(dotsWrap);
+
+          function showSlide(nextIdx) {
+            if (timer) { clearTimeout(timer); timer = null; }
+            idx = ((nextIdx % slides.length) + slides.length) % slides.length;
+            slides.forEach(function (el, i) {
+              var active = i === idx;
+              el.style.opacity = active ? "1" : "0";
+              if (el.tagName === "VIDEO") {
+                if (active) {
+                  el.currentTime = 0;
+                  var p = el.play();
+                  if (p && p.catch) p.catch(function () {});
+                } else {
+                  el.pause();
+                }
+              }
+            });
+            dots.forEach(function (b, i) {
+              b.style.width = i === idx ? "20px" : "8px";
+              b.style.background = i === idx ? "#34d399" : "rgba(255,255,255,0.45)";
+            });
+            if (slides.length > 1) {
+              var delay = items[idx].type === "video" ? 15000 : 4500;
+              timer = setTimeout(function () { showSlide(idx + 1); }, delay);
+            }
           }
+
+          showSlide(0);
         })
         .catch(function () {});
     })();
