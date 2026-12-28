@@ -611,12 +611,16 @@
       position: absolute;
       top: 10px;
       inset-inline-start: 10px;
+      z-index: 6;
       font-size: 0.72rem;
       font-weight: 900;
-      padding: 3px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
       color: #fff;
       letter-spacing: 0.04em;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+      backdrop-filter: blur(6px);
     }
 
     .tag-ff { background: linear-gradient(135deg, #2e7d19, #46a027); }
@@ -863,9 +867,32 @@
       padding: 14px;
       overflow: hidden;
       cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.75), inset 0 -10px 22px rgba(8, 35, 32, 0.09);
+    }
+
+    /* Glossy glass pane overlay over product photo */
+    .product-media::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      border-radius: 18px;
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.14) 24%, rgba(255, 255, 255, 0) 48%, rgba(255, 255, 255, 0.06) 80%, rgba(255, 255, 255, 0.24) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+      transition: background 0.35s ease;
+    }
+
+    .product-card:hover .product-media::after {
+      background:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.22) 28%, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.12) 85%, rgba(255, 255, 255, 0.32) 100%);
     }
 
     .product-media img {
+      position: relative;
+      z-index: 1;
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
@@ -881,6 +908,7 @@
       position: absolute;
       bottom: 10px;
       inset-inline-end: 10px;
+      z-index: 6;
       font-size: 0.7rem;
       font-weight: 800;
       padding: 3px 8px;
