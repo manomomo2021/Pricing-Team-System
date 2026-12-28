@@ -1007,6 +1007,7 @@ section {
 }
 
 .ribbon-track-wrap {
+  direction: ltr;
   display: flex;
   overflow: hidden;
   margin-bottom: 16px;
@@ -1015,9 +1016,11 @@ section {
 }
 
 .ribbon-track {
+  direction: ltr;
   display: flex;
   gap: 16px;
   width: max-content;
+  flex-shrink: 0;
   animation: marqueeL 38s linear infinite;
 }
 
@@ -1079,6 +1082,7 @@ section {
 }
 
 .ribbon-item span {
+  direction: rtl;
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-main);
