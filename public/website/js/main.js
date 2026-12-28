@@ -68,7 +68,7 @@ const PRODUCTS = [
       ar: {
         nav_home: 'الرئيسية', nav_stage: 'المسرح ثلاثي الأبعاد', nav_compare: 'مقارنة العلامتين',
         nav_catalog: 'معرض المنتجات', nav_iqf: 'تقنية IQF', nav_contact: 'تواصل معنا',
-        btn_rfq: 'طلب تسعير', hero_chip: 'الشركة العربية للتبريد والتعبئة • تجميد فردي سريع IQF -18°C',
+        btn_rfq: 'طلب تسعير', hero_chip: 'الشركة العربية للتبريد والتعبئة',
         hero_t1: 'نحفظ طزاجة الطبيعة', hero_t2: 'بتجربة عرض من وحي الخيال',
         hero_desc: 'أجود الخضروات والفواكه المصرية المجمدة بتقنية التجميد الفردي السريع (IQF) تحت علامتينا الرائدتين FARM FREEZ و ACS — طبيعية 100% ومعدة للأسواق المحلية والتصدير العالمي.',
         aura_all: '✨ العرض الشامل', cta_stage: '🚀 استكشف المسرح ثلاثي الأبعاد', cta_catalog: '🧊 تصفح جميع المنتجات (38)',
@@ -119,7 +119,7 @@ const PRODUCTS = [
       en: {
         nav_home: 'Home', nav_stage: '3D Stage', nav_compare: 'Compare Brands',
         nav_catalog: 'Products Gallery', nav_iqf: 'IQF Tech', nav_contact: 'Export Inquiry',
-        btn_rfq: 'RFQ Cart', hero_chip: 'Al Arabia Co. for Cooling & Packing • IQF -18°C Technology',
+        btn_rfq: 'RFQ Cart', hero_chip: 'Al Arabia Co. for Cooling & Packing',
         hero_t1: 'Locking Nature’s Freshness', hero_t2: 'In an Out-of-This-World Showcase',
         hero_desc: 'Finest Egyptian frozen vegetables and fruits crafted with Individual Quick Freezing (IQF) under our flagship brands FARM FREEZ and ACS — 100% natural and export-ready.',
         aura_all: '✨ Full Showcase', cta_stage: '🚀 Explore 3D Stage', cta_catalog: '🧊 Browse All 38 Products',
