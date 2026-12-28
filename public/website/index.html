@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-brand="all">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الشركة العربية للتبريد والتعبئة | Farm Freez &amp; ACS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="frostCanvas" aria-hidden="true"></canvas>
+
+  <!-- Floating Navbar -->
+  <header class="navbar">
+    <div class="nav-shell">
+      <a href="#home" data-page-link="home" class="brand-logo-pill" aria-label="الشركة العربية للتبريد والتعبئة">
+        <img src="assets/images/logo.webp" alt="Al Arabia Co. for Cooling &amp; Packing - Farm Freez &amp; ACS" />
+      </a>
+
+      <ul class="nav-links" aria-label="التنقل الرئيسي">
+        <li><a href="#home" data-page-link="home" class="active" data-i18n="nav_home">الرئيسية</a></li>
+        <li><a href="#compare" data-page-link="compare" data-i18n="nav_compare">مقارنة العلامتين</a></li>
+        <li><a href="#catalog" data-page-link="catalog" data-i18n="nav_catalog">معرض المنتجات</a></li>
+        <li><a href="#iqf" data-page-link="iqf" data-i18n="nav_iqf">تقنية IQF</a></li>
+        <li><a href="#certificates" data-page-link="certificates" data-i18n="nav_certs">الشهادات</a></li>
+        <li><a href="#contact" data-page-link="contact" data-i18n="nav_contact">تواصل معنا</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button id="langToggle" class="pill-btn" type="button" title="Switch Language">EN</button>
+        <button id="openRfqBtn" class="pill-btn primary" type="button">
+          <span data-i18n="btn_rfq">طلب تسعير</span>
+          <span id="cartCount" class="cart-badge">0</span>
+        </button>
+        <button id="mobileMenuBtn" class="pill-btn mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
+      </div>
+    </div>
+
+    <nav id="mobileDrawerNav" class="mobile-drawer-nav" aria-label="قائمة الجوال">
+      <a href="#home" data-page-link="home" data-i18n="nav_home">الرئيسية</a>
+      <a href="#compare" data-page-link="compare" data-i18n="nav_compare">مقارنة العلامتين</a>
+      <a href="#catalog" data-page-link="catalog" data-i18n="nav_catalog">معرض المنتجات</a>
+      <a href="#iqf" data-page-link="iqf" data-i18n="nav_iqf">تقنية IQF</a>
+      <a href="#certificates" data-page-link="certificates" data-i18n="nav_certs">الشهادات</a>
+      <a href="#contact" data-page-link="contact" data-i18n="nav_contact">تواصل معنا</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- PAGE 1: HOME (Hero Dual-Brand Showcase + Pro 3D Orbital Stage + Kinetic Ribbon) -->
+    <div id="page-home" class="page-view active-page">
+      <section id="hero" class="hero" style="padding: 28px 0 32px;">
+        <div class="container hero-grid">
+          <div>
+            <div class="cryo-chip">
+              <span class="pulse-dot"></span>
+              <span data-i18n="hero_chip">الشركة العربية للتبريد والتعبئة • تجميد فردي سريع IQF -18°C</span>
+            </div>
+
+            <!-- Dual-Brand Product Lineup Image replacing headline text -->
+            <div class="hero-lineup-stage">
+              <img src="assets/images/banner_all_products.webp?v=2" alt="تشكيلة منتجات Farm Freez و ACS الكاملة" />
+            </div>
+
+            <!-- Dynamic Brand Atmosphere Switcher -->
+            <div class="aura-switcher" role="group" aria-label="تغيير هوية العرض">
+              <button class="aura-btn active" data-set-brand="all" type="button" data-i18n="aura_all">✨ العرض الشامل</button>
+              <button class="aura-btn" data-set-brand="farmfreez" type="button">🌿 FARM FREEZ</button>
+              <button class="aura-btn" data-set-brand="acs" type="button">❄️ ACS Premium</button>
+            </div>
+
+            <div class="hero-stats">
+              <div class="stat-box">
+                <div class="stat-num" dir="ltr">38</div>
+                <div class="stat-label" data-i18n="stat_products">منتجاً مجمداً</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-num" dir="ltr">-18°C</div>
+                <div class="stat-label" data-i18n="stat_iqf">تجميد IQF فوري</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-num" dir="ltr">100%</div>
+                <div class="stat-label" data-i18n="stat_natural">طبيعي بدون إضافات</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3D Holographic Hero Portal -->
+          <div class="hero-portal-wrap">
+            <div id="heroPortal" class="hero-portal">
+              <div class="hero-portal-inner">
+                <img src="assets/images/hero.webp" alt="Farm Freez Frozen Broccoli Showcase" />
+                <div id="portalGlare" class="portal-glare"></div>
+              </div>
+
+              <div class="floating-badge fb-top">
+                <span style="font-size: 1.4rem;">❄️</span>
+                <div>
+                  <div style="font-weight: 900; font-size: 0.92rem;" dir="ltr">IQF -18.0°C</div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);" data-i18n="badge_fresh">طزاجة محفوظة لحظة الحصاد</div>
+                </div>
+              </div>
+
+              <div class="floating-badge fb-bottom">
+                <img class="floating-mini-pack" data-quick-open="ff_strawberry" src="assets/images/ff_strawberry.webp" alt="Farm Freez Strawberry" title="معاينة الفراولة" />
+                <img class="floating-mini-pack" data-quick-open="acs_artichoke" src="assets/images/acs_frozen_artichoke_back_1.webp" alt="ACS Artichoke" title="معاينة الخرشوف" />
+                <div>
+                  <div style="font-weight: 800; font-size: 0.84rem;" data-i18n="badge_dual">علامتان رائدتان</div>
+                  <div style="font-size: 0.72rem; color: var(--accent-1);" data-i18n="badge_click">اضغط للمعاينة بالعدسة</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+          <!-- Pro 3D Orbital Product Stage (Home Centerpiece) -->
+      <section id="stage3d" style="padding: 24px 0 42px;">
+        <div class="container">
+          <div class="sec-head" style="margin-bottom: 18px;">
+            <span class="sec-kicker" data-i18n="stage_kicker">تجربة بصرية ثلاثية الأبعاد</span>
+          </div>
+
+          <div class="stage-panel">
+            <div class="stage-toolbar">
+              <div class="filter-pills" id="stageBrandFilters">
+                <button class="filter-pill active" data-stage-brand="all" type="button" data-i18n="f_all">الكل</button>
+                <button class="filter-pill" data-stage-brand="farmfreez" type="button">FARM FREEZ</button>
+                <button class="filter-pill" data-stage-brand="acs" type="button">ACS Premium</button>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <button id="cfPrevBtn" class="pill-btn" type="button" data-i18n="btn_prev">السابق</button>
+                <button id="cfNextBtn" class="pill-btn" type="button" data-i18n="btn_next">التالي</button>
+                <button id="autoOrbitBtn" class="pill-btn" type="button" data-i18n="btn_orbit_on">⏸ إيقاف الدوران التلقائي</button>
+              </div>
+            </div>
+
+            <div id="coverflowViewport" class="coverflow-viewport" tabindex="0" aria-label="عرض ثلاثي الأبعاد للمنتجات">
+              <div class="coverflow-floor"></div>
+            </div>
+
+            <div id="stageDots" class="stage-dots" aria-label="مؤشر المنتجات"></div>
+
+            <div class="stage-spotlight-bar">
+              <div style="flex: 1; min-width: 220px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                  <span id="stageSpotlightBadge" class="cf-brand-tag" style="position: static;"></span>
+                  <strong id="stageSpotlightTitle" style="font-size: 1.15rem;"></strong>
+                  <span id="stageActiveInfo" style="font-size: 0.82rem; color: var(--text-muted);"></span>
+                </div>
+                <p id="stageSpotlightDesc" style="font-size: 0.88rem; color: var(--text-muted);"></p>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                <button id="cfInspectBtn" class="pill-btn primary" type="button" data-i18n="btn_inspect">🔍 فحص بالعدسة المكبرة</button>
+                <button id="cfAddRfqBtn" class="pill-btn" type="button" data-i18n="btn_add_rfq">+ أضف لطلب التسعير</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dual-Track Infinite Kinetic Ribbon (Home Footer Showcase) -->
+      <section class="ribbon-section" aria-label="الشريط الحركي للمنتجات" style="padding: 16px 0 48px;">
+        <div class="ribbon-track-wrap">
+          <div id="ribbonRow1" class="ribbon-track"></div>
+        </div>
+        <div class="ribbon-track-wrap">
+          <div id="ribbonRow2" class="ribbon-track reverse"></div>
+        </div>
+      </section>
+    </div>
+
+    <div id="page-compare" class="page-view">
+<!-- Section 3: Interactive Frost-Reveal Brand Comparator -->
+    <section id="compare">
+      <div class="container">
+        <div class="compare-shell">
+          <div>
+            <span class="sec-kicker" data-i18n="cmp_kicker">ستارة المقارنة التفاعلية</span>
+            <h2 style="font-size: clamp(1.6rem, 2.8vw, 2.3rem); font-weight: 900; margin-bottom: 10px;" data-i18n="cmp_title">
+              قارن بين تصميم عبوات Farm Freez و ACS
+            </h2>
+            <p style="color: var(--text-muted); font-size: 0.96rem;" data-i18n="cmp_desc">
+              اسحب الشعاع الجليدي يميناً ويساراً لمقارنة هوية التغليف لنفس المنتج بين علامة <strong>Farm Freez</strong> الحيوية وعلامة <strong>ACS Premium Quality</strong> الفاخرة.
+            </p>
+
+            <div id="compareSelector" class="compare-selector"></div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+              <button id="cmpInspectFF" class="pill-btn" type="button">🌿 <span data-i18n="cmp_view_ff">تفاصيل Farm Freez</span></button>
+              <button id="cmpInspectACS" class="pill-btn" type="button">❄️ <span data-i18n="cmp_view_acs">تفاصيل ACS</span></button>
+            </div>
+          </div>
+
+          <div>
+            <div id="compareStage" class="compare-stage">
+              <div class="compare-layer">
+                <img id="cmpImgRight" src="" alt="ACS Product" />
+              </div>
+              <div id="cmpTopLayer" class="compare-layer top-layer">
+                <img id="cmpImgLeft" src="" alt="Farm Freez Product" />
+              </div>
+              <span class="compare-label left">FARM FREEZ</span>
+              <span class="compare-label right">ACS</span>
+              <div id="cmpDivider" class="compare-divider">
+                <div class="compare-handle" dir="ltr">⇄</div>
+              </div>
+              <input id="cmpRange" class="compare-range-input" type="range" min="5" max="95" value="50" aria-label="شريط المقارنة بين العلامتين" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <div id="page-catalog" class="page-view">
+<!-- Section 4: Full 3D Tilt Glass Catalog (All 38 Products) -->
+    <section id="catalog">
+      <div class="container">
+        <div class="sec-head">
+          <span class="sec-kicker" data-i18n="cat_kicker">كتالوج الشركة الكامل</span>
+          <h2 data-i18n="cat_title">معرض الزجاج المجسم لجميع المنتجات</h2>
+          <p data-i18n="cat_sub">حرك المؤشر فوق أي بطاقة للاستمتاع بتأثير الميل ثلاثي الأبعاد والانعكاس الجليدي، وابحث أو صفّ حسب العلامة والتصنيف.</p>
+        </div>
+
+        <div class="catalog-controls">
+          <div class="filter-pills" id="catalogBrandFilters">
+            <button class="filter-pill active" data-cat-brand="all" type="button" data-i18n="cat_all_brands">الكل (38)</button>
+            <button class="filter-pill" data-cat-brand="farmfreez" type="button">FARM FREEZ (25)</button>
+            <button class="filter-pill" data-cat-brand="acs" type="button">ACS (13)</button>
+          </div>
+
+          <div class="filter-pills" id="catalogTypeFilters">
+            <button class="filter-pill active" data-cat-type="all" type="button" data-i18n="type_all">كل الأصناف</button>
+            <button class="filter-pill" data-cat-type="vegetables" type="button" data-i18n="type_veg">🥦 خضروات</button>
+            <button class="filter-pill" data-cat-type="fruits" type="button" data-i18n="type_fruit">🍓 فواكه</button>
+            <button class="filter-pill" data-cat-type="greens" type="button" data-i18n="type_greens">🌿 ورقيات وبقوليات</button>
+          </div>
+
+          <div class="search-box">
+            <input id="catalogSearch" type="search" placeholder="ابحث عن منتج... (بروكلي، فراولة، بامية...)" />
+          </div>
+
+          <button id="gridModeToggle" class="pill-btn" type="button" data-i18n="btn_wide_grid">⊞ عرض واسع</button>
+        </div>
+
+        <div id="catalogGrid" class="catalog-grid"></div>
+      </div>
+    </section>
+    </div>
+
+    
+
+    <div id="page-iqf" class="page-view">
+<!-- Section 5: Interactive IQF -18°C Freeze Chamber Simulator -->
+    <section id="iqf">
+      <div class="container">
+        <div class="iqf-shell">
+          <div id="iqfFrostOverlay" class="iqf-frost-overlay"></div>
+          <div class="iqf-grid">
+            <div>
+              <span class="sec-kicker" data-i18n="iqf_kicker">محاكي التبريد الذكي</span>
+              <h2 style="font-size: clamp(1.65rem, 3vw, 2.4rem); font-weight: 900; margin-bottom: 10px;" data-i18n="iqf_title">
+                اختبر تقنية التجميد الفردي السريع IQF
+              </h2>
+              <p style="color: var(--text-muted); margin-bottom: 16px;" data-i18n="iqf_desc">
+                حرك مؤشر درجة الحرارة من حرارة المزرعة حتى <strong>-18°C</strong> وشاهد كيف تحفظ الشركة العربية للتبريد والتعبئة القيمة الغذائية ونضارة كل ثمرة بشكل منفصل دون تكتل.
+              </p>
+
+              <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;">
+                <span id="tempValue" class="temp-display">-18°C</span>
+                <span id="tempStatus" style="font-weight: 800; color: #7dd3fc;">تجميد فردي مثالي (IQF Active)</span>
+              </div>
+
+              <input id="tempSlider" class="cryo-slider" type="range" min="-18" max="25" value="-18" aria-label="محاكي درجة الحرارة" />
+
+              <div class="iqf-metrics">
+                <div class="iqf-metric-card">
+                  <div id="metricNutrients" class="iqf-metric-val" dir="ltr">99%</div>
+                  <div class="stat-label" data-i18n="m_nutrients">حفظ الفيتامينات</div>
+                </div>
+                <div class="iqf-metric-card">
+                  <div id="metricShelf" class="iqf-metric-val" dir="ltr">24 mo</div>
+                  <div class="stat-label" data-i18n="m_shelf">مدة الصلاحية</div>
+                </div>
+                <div class="iqf-metric-card">
+                  <div id="metricClump" class="iqf-metric-val" dir="ltr">0%</div>
+                  <div class="stat-label" data-i18n="m_clump">تكتل الثمار</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="iqf-steps" id="iqfSteps">
+              <div class="iqf-step active" data-step-temp="22">
+                <div class="iqf-step-num">1</div>
+                <h4 data-i18n="st1_t">الحصاد في ذروة النضج</h4>
+                <p data-i18n="st1_d">اختيار أجود المحاصيل المصرية الطازجة من المزارع المعتمدة مباشرة.</p>
+              </div>
+              <div class="iqf-step" data-step-temp="4">
+                <div class="iqf-step-num">2</div>
+                <h4 data-i18n="st2_t">الفرز والغسيل الآلي</h4>
+                <p data-i18n="st2_d">تنقية وفرز دقيق وتجهيز صحي وفق أعلى معايير سلامة الغذاء.</p>
+              </div>
+              <div class="iqf-step" data-step-temp="-18">
+                <div class="iqf-step-num">3</div>
+                <h4 data-i18n="st3_t">نفق التجميد الفردي IQF</h4>
+                <p data-i18n="st3_d">تجميد فوري عند -18°C يحافظ على بنية الخلايا والطعم الطبيعي.</p>
+              </div>
+              <div class="iqf-step" data-step-temp="-18">
+                <div class="iqf-step-num">4</div>
+                <h4 data-i18n="st4_t">التعبئة والتصدير العالمي</h4>
+                <p data-i18n="st4_d">تغليف محكم بعبوات Farm Freez و ACS وجاهزية لشحن الحاويات.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <div id="page-certificates" class="page-view">
+<!-- Section 5.5: International Quality Certificates Vault -->
+    <section id="certificates">
+      <div class="container">
+        <div class="sec-head">
+          <span class="sec-kicker" data-i18n="cert_kicker">الجودة المعتمدة عالمياً</span>
+          <h2 data-i18n="cert_title">شهادات الجودة وسلامة الغذاء الدولية</h2>
+          <p data-i18n="cert_sub">الشركة العربية للتبريد والتعبئة معتمدة بأعلى شهادات سلامة الغذاء والجودة العالمية للتصدير إلى أوروبا وأمريكا والأسواق العربية. اضغط على أي شهادة لعرضها بالحجم الكامل.</p>
+        </div>
+
+        <div class="cert-badges-strip">
+          <img src="assets/images/cert_badges_strip.webp?v=2" alt="ISO 9001, ISO 22000, HACCP, BRCGS, HALAL, FDA, FSMA, Kosher" loading="lazy" />
+        </div>
+
+        <div id="certGrid" class="cert-grid"></div>
+      </div>
+    </section>
+    </div>
+
+    <div id="page-contact" class="page-view">
+<!-- Section 6: Export & Wholesale Contact -->
+    <section id="contact">
+      <div class="container">
+        <div class="contact-grid">
+          <div>
+            <span class="sec-kicker" data-i18n="cnt_kicker">شراكات التصدير والجملة</span>
+            <h2 style="font-size: clamp(1.6rem, 2.8vw, 2.3rem); font-weight: 900; margin-bottom: 10px;" data-i18n="cnt_title">
+              تواصل مع الشركة العربية للتبريد والتعبئة
+            </h2>
+            <p style="color: var(--text-muted);" data-i18n="cnt_desc">
+              سواء كنت موزعاً محلياً، سلسلة سوبرماركت، أو مستورداً دولياً — فريقنا جاهز لتلبية طلباتك من منتجات Farm Freez و ACS أو التعاقد على التعبئة الخاصة.
+            </p>
+
+            <div class="contact-info-list">
+              <div class="contact-item">
+                <span style="font-size: 1.5rem;">📞</span>
+                <div>
+                  <strong data-i18n="cnt_phone_lbl">تواصلوا معنا لأي استفسارات</strong>
+                  <div style="font-size: 0.92rem;">
+                    <a class="contact-link" href="tel:+201287222256" dir="ltr">01287222256</a>
+                  </div>
+                </div>
+              </div>
+              <div class="contact-item">
+                <span style="font-size: 1.5rem;">✉️</span>
+                <div>
+                  <strong data-i18n="cnt_email_lbl">البريد الإلكتروني الرسمي والتصدير</strong>
+                  <div style="font-size: 0.86rem; display: flex; flex-wrap: wrap; gap: 10px;" dir="ltr">
+                    <a class="contact-link" href="mailto:info@farmfreez.com">info@farmfreez.com</a>
+                    <span style="color: var(--text-muted);">•</span>
+                    <a class="contact-link" href="mailto:Export@farmfreez.com">Export@farmfreez.com</a>
+                  </div>
+                </div>
+              </div>
+              <div class="contact-item">
+                <span style="font-size: 1.5rem;">📍</span>
+                <div>
+                  <strong data-i18n="cnt_addr_lbl">المصنع والإدارة</strong>
+                  <div style="font-size: 0.82rem; color: var(--text-muted);" data-i18n="cnt_addr_val">المصنع: الكيلو 19 طريق القاهرة بلبيس الصحراوي (بجوار كريازي)، الشرقية • الإدارة: 13 عمارات المروة، كلية البنات، مصر الجديدة، القاهرة</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="social-row">
+              <a class="social-btn wa" href="https://web.whatsapp.com/send?phone=201270916438&amp;text=" target="_blank" rel="noopener noreferrer">💬 <span data-i18n="soc_wa">واتساب مباشر</span></a>
+              <a class="social-btn fb" href="https://web.facebook.com/Farm.Freez.ACS/" target="_blank" rel="noopener noreferrer">📘 Facebook</a>
+              <a class="social-btn ig" href="https://www.instagram.com/farmfreez_acs/" target="_blank" rel="noopener noreferrer">📸 Instagram</a>
+              <a class="social-btn yt" href="https://www.youtube.com/@FarmFreezACS/shorts" target="_blank" rel="noopener noreferrer">▶️ YouTube Shorts</a>
+            </div>
+          </div>
+
+          <form id="contactForm" class="form-grid" novalidate>
+            <div class="form-field">
+              <label for="cName" data-i18n="lbl_name">الاسم الكامل</label>
+              <input id="cName" type="text" required placeholder="مثال: أحمد محمود" />
+            </div>
+            <div class="form-field">
+              <label for="cCompany" data-i18n="lbl_company">اسم الشركة / المؤسسة</label>
+              <input id="cCompany" type="text" required placeholder="شركة التوزيع والتجارة" />
+            </div>
+            <div class="form-field">
+              <label for="cEmail" data-i18n="lbl_email">البريد الإلكتروني</label>
+              <input id="cEmail" type="email" dir="ltr" required placeholder="export@company.com" />
+            </div>
+            <div class="form-field">
+              <label for="cBrand" data-i18n="lbl_interest">العلامة المطلوبة</label>
+              <select id="cBrand">
+                <option value="both">FARM FREEZ &amp; ACS</option>
+                <option value="farmfreez">FARM FREEZ</option>
+                <option value="acs">ACS Premium Quality</option>
+                <option value="private">تعبئة خاصة (Private Label)</option>
+              </select>
+            </div>
+            <div class="form-field full">
+              <label for="cMsg" data-i18n="lbl_msg">تفاصيل الطلب والكميات</label>
+              <textarea id="cMsg" rows="4" required placeholder="اذكر الأصناف المطلوبة والدولة المستهدفة..."></textarea>
+            </div>
+            <div class="form-field full">
+              <button type="submit" class="pill-btn primary btn-lg" style="width: 100%;" data-i18n="btn_send">إرسال طلب التصدير والتسعير</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div style="margin-bottom: 10px;">
+        <span class="brand-logo-pill" style="padding: 5px 12px;">
+          <img src="assets/images/logo.webp" alt="Al Arabia Logo" style="height: 24px;" />
+        </span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 12px; font-size: 0.85rem;">
+        <a class="contact-link" href="tel:+201287222256" dir="ltr">📞 01287222256</a>
+        <a class="contact-link" href="mailto:info@farmfreez.com" dir="ltr">✉️ info@farmfreez.com</a>
+        <a class="contact-link" href="mailto:Export@farmfreez.com" dir="ltr">🌍 Export@farmfreez.com</a>
+        <a class="contact-link" href="https://web.whatsapp.com/send?phone=201270916438&amp;text=" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>
+        <a class="contact-link" href="https://www.instagram.com/farmfreez_acs/" target="_blank" rel="noopener noreferrer">📸 Instagram</a>
+        <a class="contact-link" href="https://web.facebook.com/Farm.Freez.ACS/" target="_blank" rel="noopener noreferrer">📘 Facebook</a>
+        <a class="contact-link" href="https://www.youtube.com/@FarmFreezACS/shorts" target="_blank" rel="noopener noreferrer">▶️ YouTube</a>
+      </div>
+      <p data-i18n="footer_copy">© 2026 الشركة العربية للتبريد والتعبئة (Al Arabia Co. for Cooling &amp; Packing) — Farm Freez &amp; ACS. جميع الحقوق محفوظة.</p>
+    </div>
+  </footer>
+
+  <!-- 3D Cryo-Inspector & Magnifying Loupe Modal -->
+  <div id="inspectorModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="inspector-modal">
+      <button id="closeModalBtn" class="modal-close" type="button" aria-label="إغلاق">✕</button>
+      <div class="inspector-grid">
+        <div>
+          <div id="loupeStage" class="loupe-stage">
+            <img id="modalImg" src="" alt="" />
+            <div id="cryoLoupe" class="cryo-loupe"></div>
+          </div>
+          <p style="text-align: center; font-size: 0.8rem; color: var(--text-muted); margin-top: 10px;" data-i18n="loupe_hint">
+            🔍 حرك المؤشر فوق العبوة لتفعيل العدسة المكبرة الحية (2.2x)
+          </p>
+        </div>
+
+        <div>
+          <span id="modalBrandBadge" class="cf-brand-tag" style="position: static; display: inline-block; margin-bottom: 10px;"></span>
+          <h3 id="modalTitle" style="font-size: 1.8rem; font-weight: 900; margin-bottom: 4px;"></h3>
+          <p id="modalSub" style="color: var(--text-muted); margin-bottom: 14px;"></p>
+          <p id="modalDesc" style="font-size: 0.94rem; color: #dbeafe;"></p>
+
+          <div class="spec-grid">
+            <div class="spec-pill">
+              <span data-i18n="sp_tech">تقنية التجميد</span>
+              <strong dir="ltr">IQF -18°C</strong>
+            </div>
+            <div class="spec-pill">
+              <span data-i18n="sp_weight">الوزن الصافي</span>
+              <strong dir="ltr">400 gm (14 oz)</strong>
+            </div>
+            <div class="spec-pill">
+              <span data-i18n="sp_purity">النقاء</span>
+              <strong data-i18n="sp_nat">100% طبيعي</strong>
+            </div>
+            <div class="spec-pill">
+              <span data-i18n="sp_shelf">الصلاحية</span>
+              <strong data-i18n="sp_months">18 - 24 شهراً</strong>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <button id="modalAddRfqBtn" class="pill-btn primary" type="button" style="flex: 1;" data-i18n="btn_add_rfq">+ أضف لطلب التسعير</button>
+            <button id="modalPrevBtn" class="pill-btn" type="button">‹</button>
+            <button id="modalNextBtn" class="pill-btn" type="button">›</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over RFQ Cart Drawer -->
+  <div id="rfqDrawerBackdrop" class="drawer-backdrop" role="dialog" aria-modal="true" aria-label="سلة طلب التسعير">
+    <div class="rfq-drawer">
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <h3 style="font-size: 1.25rem; font-weight: 900;" data-i18n="rfq_title">📦 سلة طلب التسعير</h3>
+        <button id="closeDrawerBtn" class="pill-btn" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <p style="font-size: 0.84rem; color: var(--text-muted);" data-i18n="rfq_sub">أضف الأصناف والكميات المطلوبة (بالكرتونة) لإرسال طلب عرض سعر فوري.</p>
+
+      <div id="rfqList" class="rfq-list"></div>
+
+      <div style="border-top: 1px solid var(--glass-border); padding-top: 14px;">
+        <div style="display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 12px;">
+          <span data-i18n="rfq_total_lbl">إجمالي الكراتين:</span>
+          <span id="rfqTotalCartons" style="color: var(--accent-1);">0</span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="submitRfqBtn" class="pill-btn primary" type="button" style="flex: 1;" data-i18n="rfq_submit">تأكيد وإرسال الطلب</button>
+          <button id="clearRfqBtn" class="pill-btn" type="button" data-i18n="rfq_clear">تفريغ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Certificate Full-View Lightbox -->
+  <div id="certModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="certModalTitle">
+    <div class="cert-lightbox-inner">
+      <button id="closeCertModalBtn" class="modal-close" type="button" aria-label="إغلاق">✕</button>
+      <span id="certModalCode" class="cert-code-chip"></span>
+      <h3 id="certModalTitle" style="font-size: 1.35rem; font-weight: 900; margin-top: 8px;"></h3>
+      <p id="certModalMeta" style="font-size: 0.85rem; color: var(--text-muted);"></p>
+      <img id="certModalImg" src="" alt="" />
+    </div>
+  </div>
+
+  <!-- Floating WhatsApp Direct Button -->
+  <a class="floating-wa" href="https://web.whatsapp.com/send?phone=201270916438&amp;text=" target="_blank" rel="noopener noreferrer" aria-label="تواصل عبر واتساب">
+    <span>💬</span>
+    <span data-i18n="float_wa">واتساب</span>
+  </a>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
