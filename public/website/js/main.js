@@ -846,11 +846,26 @@ const PRODUCTS = [
         });
       });
 
+      const drawerNav = byId('mobileDrawerNav');
+      const drawerBackdrop = byId('mobileDrawerBackdrop');
+      const closeDrawerBtn = byId('closeMobileMenuBtn');
+      const setMobileDrawer = (open) => {
+        if (!drawerNav) return;
+        drawerNav.classList.toggle('open', open);
+        if (drawerBackdrop) drawerBackdrop.classList.toggle('open', open);
+        document.body.style.overflow = open ? 'hidden' : '';
+      };
       byId('mobileMenuBtn').addEventListener('click', () => {
-        byId('mobileDrawerNav').classList.toggle('open');
+        setMobileDrawer(!drawerNav.classList.contains('open'));
       });
-      byId('mobileDrawerNav').addEventListener('click', (e) => {
-        if (e.target.tagName === 'A') byId('mobileDrawerNav').classList.remove('open');
+      if (closeDrawerBtn) closeDrawerBtn.addEventListener('click', () => setMobileDrawer(false));
+      if (drawerBackdrop) drawerBackdrop.addEventListener('click', () => setMobileDrawer(false));
+      drawerNav.addEventListener('click', (e) => {
+        const link = e.target.closest('a[data-page-link]');
+        if (link) setMobileDrawer(false);
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawerNav.classList.contains('open')) setMobileDrawer(false);
       });
 
       byId('contactForm').addEventListener('submit', (e) => {
@@ -919,6 +934,8 @@ const PRODUCTS = [
         a.classList.toggle('active', a.getAttribute('data-page-link') === target);
       });
       byId('mobileDrawerNav').classList.remove('open');
+      if (byId('mobileDrawerBackdrop')) byId('mobileDrawerBackdrop').classList.remove('open');
+      document.body.style.overflow = '';
       if (updateHash && window.location.hash !== '#' + target) {
         try { history.replaceState(null, '', '#' + target); } catch (e) {}
       }

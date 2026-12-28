@@ -38,16 +38,72 @@
         <button id="mobileMenuBtn" class="pill-btn mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
       </div>
     </div>
-
-    <nav id="mobileDrawerNav" class="mobile-drawer-nav" aria-label="قائمة الجوال">
-      <a href="#home" data-page-link="home" data-i18n="nav_home">الرئيسية</a>
-      <a href="#compare" data-page-link="compare" data-i18n="nav_compare">مقارنة العلامتين</a>
-      <a href="#catalog" data-page-link="catalog" data-i18n="nav_catalog">معرض المنتجات</a>
-      <a href="#iqf" data-page-link="iqf" data-i18n="nav_iqf">تقنية IQF</a>
-      <a href="#certificates" data-page-link="certificates" data-i18n="nav_certs">الشهادات</a>
-      <a href="#contact" data-page-link="contact" data-i18n="nav_contact">تواصل معنا</a>
-    </nav>
   </header>
+
+  <!-- Creative Slide-In Mobile Side Drawer -->
+  <div id="mobileDrawerBackdrop" class="mobile-drawer-backdrop" aria-hidden="true"></div>
+  <nav id="mobileDrawerNav" class="mobile-drawer-nav" aria-label="قائمة الجوال">
+    <div class="drawer-header">
+      <div class="drawer-brand-row">
+        <a href="#home" data-page-link="home" class="drawer-logo-pill" aria-label="الشركة العربية للتبريد والتعبئة">
+          <img src="assets/images/logo.webp" alt="Farm Freez &amp; ACS" />
+        </a>
+        <button id="closeMobileMenuBtn" class="drawer-close-btn" type="button" aria-label="إغلاق القائمة">✕</button>
+      </div>
+      <div class="drawer-status-pill">
+        <span class="pulse-dot"></span>
+        <span>Al Arabia Co. • IQF -18°C</span>
+      </div>
+    </div>
+
+    <div class="drawer-links-list">
+      <a href="#home" data-page-link="home" class="drawer-link active">
+        <span class="drawer-link-icon">🏠</span>
+        <span class="drawer-link-text" data-i18n="nav_home">الرئيسية</span>
+        <span class="drawer-link-arrow">‹</span>
+      </a>
+      <a href="#compare" data-page-link="compare" class="drawer-link">
+        <span class="drawer-link-icon">⚖️</span>
+        <span class="drawer-link-text" data-i18n="nav_compare">مقارنة العلامتين</span>
+        <span class="drawer-link-arrow">‹</span>
+      </a>
+      <a href="#catalog" data-page-link="catalog" class="drawer-link">
+        <span class="drawer-link-icon">🧊</span>
+        <span class="drawer-link-text" data-i18n="nav_catalog">معرض المنتجات</span>
+        <span class="drawer-count-pill">38</span>
+        <span class="drawer-link-arrow">‹</span>
+      </a>
+      <a href="#iqf" data-page-link="iqf" class="drawer-link">
+        <span class="drawer-link-icon">❄️</span>
+        <span class="drawer-link-text" data-i18n="nav_iqf">تقنية IQF</span>
+        <span class="drawer-link-arrow">‹</span>
+      </a>
+      <a href="#certificates" data-page-link="certificates" class="drawer-link">
+        <span class="drawer-link-icon">🏆</span>
+        <span class="drawer-link-text" data-i18n="nav_certs">الشهادات</span>
+        <span class="drawer-link-arrow">‹</span>
+      </a>
+      <a href="#contact" data-page-link="contact" class="drawer-link">
+        <span class="drawer-link-icon">🌍</span>
+        <span class="drawer-link-text" data-i18n="nav_contact">تواصل معنا</span>
+        <span class="drawer-link-arrow">‹</span>
+      </a>
+    </div>
+
+    <div class="drawer-footer">
+      <a class="drawer-wa-cta" href="https://wa.me/201270916438" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+          <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.11.55 4.17 1.6 5.99L0 24l6.24-1.64a11.93 11.93 0 0 0 5.82 1.49h.01c6.59 0 11.95-5.36 11.95-11.95 0-3.19-1.24-6.19-3.5-8.42zM12.06 21.84h-.01a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.7.97.99-3.6-.24-.37a9.89 9.89 0 0 1-1.52-5.3c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.12 1.03 6.99 2.9a9.84 9.84 0 0 1 2.9 7c0 5.45-4.44 9.89-9.91 9.89zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
+        </svg>
+        <span data-i18n="soc_wa">واتساب مباشر</span>
+      </a>
+      <div class="drawer-brand-tags">
+        <span>🌿 FARM FREEZ</span>
+        <span>❄️ ACS Premium</span>
+      </div>
+      <div class="drawer-copy">Al Arabia Co. • 2026</div>
+    </div>
+  </nav>
 
   <main>
     <!-- PAGE 1: HOME (Hero Dual-Brand Showcase + Pro 3D Orbital Stage + Kinetic Ribbon) -->
