@@ -1874,22 +1874,38 @@ section {
   object-fit: contain;
 }
 
-.qty-ctrl {
-  display: inline-flex;
+.rfq-weight-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: 6px;
+  margin-top: 7px;
 }
 
-.qty-ctrl button {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  cursor: pointer;
+.rfq-weight-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 210, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+  font-size: 0.74rem;
   font-weight: 800;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  direction: ltr;
+}
+
+.rfq-weight-btn:hover {
+  border-color: var(--accent-1);
+  color: #ffffff;
+}
+
+.rfq-weight-btn.active {
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  border-color: transparent;
+  color: #041019;
+  box-shadow: 0 4px 12px var(--accent-glow);
 }
 
 /* Toast */

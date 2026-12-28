@@ -106,7 +106,7 @@ const PRODUCTS = [
         sp_c1k_bags: '10 أكياس / كرتونة', sp_c1k_wt: 'وزن الكرتونة: 10 كجم',
         sp_c25k_bags: '4 أكياس / كرتونة', sp_c25k_wt: 'وزن الكرتونة: 10 كجم',
         btn_add_rfq: '+ أضف لطلب التسعير', rfq_title: '📦 سلة طلب التسعير',
-        rfq_sub: 'أضف الأصناف والكميات المطلوبة (بالكرتونة) لإرسال طلب عرض سعر فوري.',
+        rfq_sub: 'اختر الأصناف والوزن المطلوب (400g / 1kg / 2.5kg) لإرسال طلب عرض سعر فوري.',
         nav_certs: 'الشهادات', cert_kicker: 'الجودة المعتمدة عالمياً',
         cert_title: 'شهادات الجودة وسلامة الغذاء الدولية',
         cert_sub: 'الشركة العربية للتبريد والتعبئة معتمدة بأعلى شهادات سلامة الغذاء والجودة العالمية للتصدير إلى أوروبا وأمريكا والأسواق العربية. اضغط على أي شهادة لعرضها بالحجم الكامل.',
@@ -114,7 +114,7 @@ const PRODUCTS = [
         cnt_addr_lbl: 'المصنع والإدارة',
         cnt_addr_val: 'المصنع: الكيلو 19 طريق القاهرة بلبيس الصحراوي (بجوار كريازي)، الشرقية • الإدارة: 13 عمارات المروة، كلية البنات، مصر الجديدة، القاهرة',
         soc_wa: 'واتساب مباشر', float_wa: 'واتساب',
-        rfq_total_lbl: 'إجمالي الكراتين:', rfq_submit: 'تأكيد وإرسال الطلب', rfq_clear: 'تفريغ'
+        rfq_total_lbl: 'إجمالي الأصناف:', rfq_submit: 'تأكيد وإرسال الطلب', rfq_clear: 'تفريغ'
       },
       en: {
         nav_home: 'Home', nav_stage: '3D Stage', nav_compare: 'Compare Brands',
@@ -157,7 +157,7 @@ const PRODUCTS = [
         sp_c1k_bags: '10 Bags / Carton', sp_c1k_wt: 'Carton Weight: 10 kg',
         sp_c25k_bags: '4 Bags / Carton', sp_c25k_wt: 'Carton Weight: 10 kg',
         btn_add_rfq: '+ Add to RFQ Cart', rfq_title: '📦 RFQ Inquiry Cart',
-        rfq_sub: 'Add products and desired carton quantities to request an instant wholesale quote.',
+        rfq_sub: 'Select products and desired pack weight (400g / 1kg / 2.5kg) to request an instant quote.',
         nav_certs: 'Certifications', cert_kicker: 'Globally Certified Quality',
         cert_title: 'International Food Safety & Quality Certificates',
         cert_sub: 'Certified to the highest international food safety and quality standards for export to the US, Europe, and Arab markets. Click any certificate to inspect in full view.',
@@ -165,7 +165,7 @@ const PRODUCTS = [
         cnt_addr_lbl: 'Factory & Head Office',
         cnt_addr_val: 'Factory: Kilo 19 Cairo-Belbeis Desert Rd (next to Kiriazi), Sharqia • HQ: 13 El Marwa Bldgs, Kolyet El Banat, Heliopolis, Cairo',
         soc_wa: 'WhatsApp Direct', float_wa: 'WhatsApp',
-        rfq_total_lbl: 'Total Cartons:', rfq_submit: 'Confirm & Send RFQ', rfq_clear: 'Clear'
+        rfq_total_lbl: 'Total Items:', rfq_submit: 'Confirm & Send RFQ', rfq_clear: 'Clear'
       }
     };
 
@@ -713,9 +713,13 @@ const PRODUCTS = [
       });
     }
 
-    // 9. RFQ Cart Drawer
+    // 9. RFQ Cart Drawer (Product + Pack Weight Selector, No Quantities)
+    const RFQ_WEIGHTS = ['400g', '1kg', '2.5kg'];
+
     function addToRfq(id) {
-      state.rfq[id] = (state.rfq[id] || 0) + 10;
+      if (!state.rfq[id] || !RFQ_WEIGHTS.includes(state.rfq[id])) {
+        state.rfq[id] = '400g';
+      }
       renderRfq();
       const p = getProduct(id);
       showToast(state.lang === 'ar' ? `تمت إضافة "${p.ar}" إلى طلب التسعير` : `Added "${p.en}" to RFQ Cart`);
@@ -724,10 +728,8 @@ const PRODUCTS = [
     function renderRfq() {
       const list = byId('rfqList');
       const entries = Object.entries(state.rfq);
-      let totalCartons = 0;
-      entries.forEach(([, qty]) => { totalCartons += qty; });
       byId('cartCount').textContent = String(entries.length);
-      byId('rfqTotalCartons').textContent = String(totalCartons);
+      byId('rfqTotalCartons').textContent = String(entries.length);
 
       list.innerHTML = '';
       if (entries.length === 0) {
@@ -738,19 +740,21 @@ const PRODUCTS = [
         return;
       }
 
-      entries.forEach(([id, qty]) => {
+      entries.forEach(([id, weight]) => {
         const p = getProduct(id);
+        const activeWeight = RFQ_WEIGHTS.includes(weight) ? weight : '400g';
         const row = document.createElement('div');
         row.className = 'rfq-item';
+        const weightButtons = RFQ_WEIGHTS.map((w) =>
+          `<button type="button" class="rfq-weight-btn ${w === activeWeight ? 'active' : ''}" data-weight-id="${id}" data-weight-val="${w}">${w}</button>`
+        ).join('');
         row.innerHTML = `
           <img src="${p.img}" alt="${pName(p)}" />
           <div style="flex: 1; min-width: 0;">
             <div style="font-weight: 800; font-size: 0.9rem;">${pName(p)}</div>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">${p.brand === 'farmfreez' ? 'FARM FREEZ' : 'ACS'}</div>
-            <div class="qty-ctrl">
-              <button type="button" data-qty-delta="-10" data-qty-id="${id}">-</button>
-              <span style="font-size: 0.85rem; font-weight: 800;">${qty} ${state.lang === 'ar' ? 'كرتونة' : 'ctns'}</span>
-              <button type="button" data-qty-delta="10" data-qty-id="${id}">+</button>
+            <div style="font-size: 0.74rem; color: var(--text-muted);">${p.brand === 'farmfreez' ? 'FARM FREEZ' : 'ACS'}</div>
+            <div class="rfq-weight-row" role="group" aria-label="Pack Weight">
+              ${weightButtons}
             </div>
           </div>
           <button type="button" class="pill-btn" style="padding: 6px 10px;" data-del-id="${id}">✕</button>
@@ -766,14 +770,14 @@ const PRODUCTS = [
       drawer.addEventListener('click', (e) => { if (e.target === drawer) drawer.classList.remove('open'); });
 
       byId('rfqList').addEventListener('click', (e) => {
-        const qBtn = e.target.closest('[data-qty-delta]');
-        if (qBtn) {
-          const id = qBtn.getAttribute('data-qty-id');
-          const delta = Number(qBtn.getAttribute('data-qty-delta'));
-          const next = (state.rfq[id] || 0) + delta;
-          if (next <= 0) delete state.rfq[id];
-          else state.rfq[id] = next;
-          renderRfq();
+        const wBtn = e.target.closest('[data-weight-id]');
+        if (wBtn) {
+          const id = wBtn.getAttribute('data-weight-id');
+          const val = wBtn.getAttribute('data-weight-val');
+          if (RFQ_WEIGHTS.includes(val)) {
+            state.rfq[id] = val;
+            renderRfq();
+          }
           return;
         }
         const delBtn = e.target.closest('[data-del-id]');
@@ -795,7 +799,10 @@ const PRODUCTS = [
           return;
         }
         drawer.classList.remove('open');
-        const summary = Object.entries(state.rfq).map(([id, q]) => `${pName(getProduct(id))} (${q})`).join('، ');
+        const summary = Object.entries(state.rfq).map(([id, w]) => {
+          const weightLabel = RFQ_WEIGHTS.includes(w) ? w : '400g';
+          return `• ${pName(getProduct(id))} — ${weightLabel}`;
+        }).join('\n');
         byId('cMsg').value = (state.lang === 'ar' ? 'طلب عرض سعر للأصناف التالية:\n' : 'RFQ for the following items:\n') + summary;
         switchPage('contact');
         showToast(state.lang === 'ar' ? 'تم تجهيز الأصناف في نموذج التواصل — أكمل بياناتك للإرسال' : 'Items loaded into the contact form — complete your details to send');
