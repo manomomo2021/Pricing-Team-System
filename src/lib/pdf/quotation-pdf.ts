@@ -27,6 +27,15 @@ export interface QuotePdfRow {
   mixItems?: Array<{ name: string; pct: number; priceUsdTon: number }>;
 }
 
+const EXTRA_PACK_SPECS = new Map<
+  string,
+  { pacW: number; pacNo: number; carW: number; defaultCartonQu: number; labelEn: string }
+>([
+  ["350g", { pacW: 0.35, pacNo: 20, carW: 7, defaultCartonQu: 143, labelEn: "350g" }],
+  ["20kg", { pacW: 20, pacNo: 1, carW: 20, defaultCartonQu: 50, labelEn: "20kg Sack" }],
+  ["20kg Sack", { pacW: 20, pacNo: 1, carW: 20, defaultCartonQu: 50, labelEn: "20kg Sack" }],
+]);
+
 const ARABIC_RE = /[\u0600-\u06ff]/;
 
 // [isolated, final, initial, medial] — Unicode Arabic Presentation Forms-B
@@ -344,7 +353,10 @@ export async function generateQuotationPdfBuffer(params: {
       drawBadges(page, y);
       ({ page, y } = startPage());
     }
-    const spec = PACK_MAP.get(row.pack) ?? { pacW: 1, pacNo: 10, carW: 10, defaultCartonQu: 100 };
+    const spec =
+      PACK_MAP.get(row.pack) ??
+      EXTRA_PACK_SPECS.get(row.pack) ??
+      { pacW: 1, pacNo: 10, carW: 10, defaultCartonQu: 100 };
     const cartonQu = row.cartonQu ?? spec.defaultCartonQu;
     const netW = row.netWTon ?? Number(((cartonQu * spec.carW) / 1000).toFixed(3));
     const botY = y - rowH;
@@ -395,7 +407,7 @@ export async function generateQuotationPdfBuffer(params: {
       y = PAGE_H - 135;
     }
     y -= 18;
-    const title = `Composition — ${mr.name} (${PACK_MAP.get(mr.pack)?.labelEn ?? mr.pack})`;
+    const title = `Composition — ${mr.name} (${PACK_MAP.get(mr.pack)?.labelEn ?? EXTRA_PACK_SPECS.get(mr.pack)?.labelEn ?? mr.pack})`;
     page.drawText(shapeArabic(title), { x: colX[0], y, size: 9.2, font: fontBold, color: BRAND_GREEN });
     y -= 6;
     const mx = [colX[0], colX[0] + 185, colX[0] + 255, colX[0] + 345];
