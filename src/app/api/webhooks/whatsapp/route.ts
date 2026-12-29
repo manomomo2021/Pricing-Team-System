@@ -206,10 +206,17 @@ async function sendHeroAdDashboard(phone: string) {
 
 const quotePassword = () => (process.env.WHATSAPP_QUOTE_PASSWORD?.trim() || "pdf2026");
 
+interface WaQuoteMixComp {
+  productKey: string;
+  itemEn: string;
+  pct: number;
+}
+
 interface WaQuoteItem {
   itemEn: string;
   pack: PackCode;
   customMixPcts?: number[];
+  customMixComponents?: WaQuoteMixComp[];
 }
 
 interface WaQuoteSession {
@@ -222,10 +229,80 @@ interface WaQuoteSession {
 const toEnglishDigits = (s: string) =>
   s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 
+/**
+ * Parses a custom blend line such as:
+ *   "بسلة جاف 60 و جزر 40 400 جرام"
+ *   "بسلة جاف 60% + جزر 40%"
+ *   "Dry Peas 60 + Carrots 40 1kg"
+ * Returns null if the line doesn't look like a multi-ingredient percentage spec.
+ */
+function parseCustomMixComponents(
+  rawLine: string,
+  recs: Awaited<ReturnType<typeof getPublishedProducts>>,
+  fallbackPack: PackCode = "1kg"
+): { components: WaQuoteMixComp[]; pack: PackCode; total: number; missing: string[] } | null {
+  const norm = toEnglishDigits(rawLine)
+    .replace(/٪/g, "%")
+    .trim();
+
+  // Extract explicit trailing/embedded pack size first so "400 جرام" isn't confused with a percentage
+  let pack: PackCode = fallbackPack;
+  let cleaned = norm;
+  const packRe = /(?:^|[\s,])(400\s*(?:جم|جرام|غ|g|gm|gr)|2\.5\s*(?:كيلو|كجم|ك|kg)?|1\s*(?:كيلو|كجم|ك|kg))(?=$|[\s,])/i;
+  const pm = cleaned.match(packRe);
+  if (pm) {
+    const pq = parseQuery(pm[1]);
+    if (pq.pack) pack = pq.pack;
+    cleaned = cleaned.replace(pm[0], " ").trim();
+  }
+
+  // Must contain at least 2 "<text> <number>" pairs
+  const pairRe = /([^\d+%+,،/\n]+?)\s+(\d+(?:\.\d+)?)\s*%?/g;
+  const pairs: Array<{ name: string; pct: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = pairRe.exec(cleaned)) !== null) {
+    const name = m[1]
+      .replace(/^[\s+،,/|&\-–—]+/, "")
+      .replace(/^(?:و|with|and|خلطة|ميكس|mix)\s+/i, "")
+      .replace(/[\s+،,/|&\-–—]+$/, "")
+      .trim();
+    const pct = Number(m[2]);
+    if (name && Number.isFinite(pct) && pct > 0) {
+      pairs.push({ name, pct });
+    }
+  }
+  if (pairs.length < 2) return null;
+
+  const components: WaQuoteMixComp[] = [];
+  const missing: string[] = [];
+  for (const pr of pairs) {
+    const { chosen } = pickItem(findItems(pr.name, recs));
+    if (!chosen) {
+      missing.push(pr.name);
+      continue;
+    }
+    const target = chosen.records.find((r) => r.pack === pack && r.isValid);
+    if (!target) {
+      missing.push(`${chosen.records[0].itemNameEn} (${pack})`);
+      continue;
+    }
+    components.push({ productKey: target.productKey, itemEn: target.itemNameEn, pct: pr.pct });
+  }
+  const total = Math.round(pairs.reduce((s, p) => s + p.pct, 0) * 100) / 100;
+  return { components, pack, total, missing };
+}
+
 function resolveMixInfo(
   item: WaQuoteItem,
   recs: Awaited<ReturnType<typeof getPublishedProducts>>
 ): Array<{ name: string; pct: number; productKey: string }> | null {
+  if (item.customMixComponents?.length) {
+    return item.customMixComponents.map((c) => ({
+      name: c.itemEn,
+      pct: c.pct,
+      productKey: c.productKey,
+    }));
+  }
   const byKey = new Map(recs.map((r) => [r.productKey, r]));
   const rec = recs.find(
     (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
@@ -259,10 +336,12 @@ async function promptMixPercentages(to: string, sess: WaQuoteSession, itemIdx: n
         : mix.map(() => Math.round(100 / mix.length)).join(" ");
   await sendWhatsAppButtons(
     to,
-    `🧪 *تعديل نسب الخلطة:*\n${item.itemEn} (${PACK_LABEL[item.pack] ?? item.pack})\n\n` +
-      `الترتيب الحالي:\n${lines}\n\n` +
-      `✍️ *اكتب النسب الجديدة بنفس الترتيب* (مجموعها = *100%*):\n` +
-      `_مثال:_ \`${example}\` أو \`${example.replace(/ /g, "/")}\``,
+    `🧪 *تعديل الخلطة:*\n${item.itemEn} (${PACK_LABEL[item.pack] ?? item.pack})\n\n` +
+      `المكوّنات الحالية:\n${lines}\n\n` +
+      `✍️ *أرسل النسب الجديدة فقط* (مجموعها *100%*):\n` +
+      `_مثال:_ \`${example}\`\n\n` +
+      `🔄 *أو غيّر الأصناف والنسب معاً:*\n` +
+      `_مثال:_ \`بسلة جاف 60 و جزر 40\``,
     [
       { id: "wq:back_del", title: "↩ رجوع للتسليم" },
       { id: "wq:cancel", title: "✕ إلغاء" },
@@ -560,6 +639,24 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
       const rows: QuotePdfRow[] = [];
 
       for (const item of sess.state.items) {
+        if (item.customMixComponents?.length) {
+          const mixItems = item.customMixComponents
+            .map((c) => {
+              const ing = byKey.get(c.productKey);
+              const ip = ing && ing.isValid ? termPrice(ing, delivery) : null;
+              return ing && ip !== null ? { name: c.itemEn, pct: c.pct, priceUsdTon: ip } : null;
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null);
+          if (!mixItems.length) continue;
+          const weighted = mixItems.reduce((s, m) => s + (m.priceUsdTon * m.pct) / 100, 0);
+          rows.push({
+            name: item.itemEn,
+            pack: item.pack,
+            priceUsdTon: Math.round(weighted * 100) / 100,
+            mixItems,
+          });
+          continue;
+        }
         const rec = recs.find(
           (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
         );
@@ -648,10 +745,30 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
 
   if (sess.step === "products") {
     const recs = await getPublishedProducts();
-    const added: Array<{ itemEn: string; pack: PackCode }> = [];
+    const added: WaQuoteItem[] = [];
     const skipped: string[] = [];
 
     for (const ln of trimmed.split(/[\n\r|،,;]+/).map((s) => s.trim()).filter(Boolean)) {
+      // Support inline custom blends like: "بسلة جاف 60 و جزر 40 400 جرام"
+      const customMix = parseCustomMixComponents(ln, recs, "1kg");
+      if (customMix) {
+        if (customMix.missing.length) {
+          skipped.push(`${ln}: غير موجود (${customMix.missing.join("، ")})`);
+          continue;
+        }
+        if (Math.abs(customMix.total - 100) > 0.1) {
+          skipped.push(`${ln}: مجموع النسب ${customMix.total}% (لازم 100%)`);
+          continue;
+        }
+        const label = customMix.components.map((c) => c.itemEn).join(" & ");
+        added.push({
+          itemEn: `Custom Mix (${label})`,
+          pack: customMix.pack,
+          customMixComponents: customMix.components,
+        });
+        continue;
+      }
+
       const q = parseQuery(ln);
       if (!q.itemText) continue;
       const { chosen } = pickItem(findItems(q.itemText, recs));
@@ -720,6 +837,59 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
       return true;
     }
 
+    // Support swapping actual blend ingredients directly (e.g. "بسلة جاف 60 و جزر 40 400 جرام")
+    if (mixEntries.length === 1) {
+      const targetEntry = mixEntries[0];
+      const customMix = parseCustomMixComponents(trimmed, recs, targetEntry.item.pack);
+      if (customMix) {
+        if (customMix.missing.length) {
+          await sendWhatsAppButtons(
+            cleanPhone,
+            `${prefix}⚠️ لم أجد الأصناف التالية بالوزن المطلوب: *${customMix.missing.join("، ")}*`,
+            [
+              { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+              { id: "wq:cancel", title: "✕ إلغاء" },
+            ]
+          );
+          return true;
+        }
+        if (Math.abs(customMix.total - 100) > 0.1) {
+          await sendWhatsAppButtons(
+            cleanPhone,
+            `${prefix}⚠️ مجموع النسب حالياً *${customMix.total}%* — لازم يكون *100%* بالضبط.`,
+            [
+              { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+              { id: "wq:cancel", title: "✕ إلغاء" },
+            ]
+          );
+          return true;
+        }
+        const label = customMix.components.map((c) => c.itemEn).join(" & ");
+        const updatedItems = sess.state.items.map((it, i) =>
+          i === targetEntry.idx
+            ? {
+                itemEn: `Custom Mix (${label})`,
+                pack: customMix.pack,
+                customMixComponents: customMix.components,
+              }
+            : it
+        );
+        const nextState: WaQuoteSession = {
+          ...sess.state,
+          items: updatedItems,
+          editingItemIdx: undefined,
+        };
+        await setWaQuoteSession(cleanPhone, "delivery", nextState);
+        await sendWhatsAppText(
+          cleanPhone,
+          `✅ *تم تحديث أصناف ونسب الخلطة (${PACK_LABEL[customMix.pack] ?? customMix.pack}):*\n` +
+            customMix.components.map((c) => `• ${c.itemEn}: *${c.pct}%*`).join("\n")
+        );
+        await sendQuoteDeliveryDrawer(cleanPhone, nextState);
+        return true;
+      }
+    }
+
     // Direct numeric percentage input while in delivery step (e.g. "60 40", "50/50", "40-30-30", "٦٠ ٤٠")
     const looksLikePcts = /^[\d٠-٩\s.,/+\-%–—]+$/.test(trimmed);
     if (looksLikePcts && mixEntries.length === 1) {
@@ -774,6 +944,56 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
     if (idx === undefined || !item || !mix?.length) {
       const nextState: WaQuoteSession = { ...sess.state, editingItemIdx: undefined };
       await setWaQuoteSession(cleanPhone, "delivery", nextState);
+      await sendQuoteDeliveryDrawer(cleanPhone, nextState);
+      return true;
+    }
+
+    // Allow swapping actual ingredient products & percentages together
+    const customMix = parseCustomMixComponents(trimmed, recs, item.pack);
+    if (customMix) {
+      if (customMix.missing.length) {
+        await sendWhatsAppButtons(
+          cleanPhone,
+          `${prefix}⚠️ لم أجد الأصناف التالية بالوزن المطلوب: *${customMix.missing.join("، ")}*`,
+          [
+            { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+            { id: "wq:cancel", title: "✕ إلغاء" },
+          ]
+        );
+        return true;
+      }
+      if (Math.abs(customMix.total - 100) > 0.1) {
+        await sendWhatsAppButtons(
+          cleanPhone,
+          `${prefix}⚠️ مجموع النسب حالياً *${customMix.total}%* — لازم يكون *100%* بالضبط.`,
+          [
+            { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+            { id: "wq:cancel", title: "✕ إلغاء" },
+          ]
+        );
+        return true;
+      }
+      const label = customMix.components.map((c) => c.itemEn).join(" & ");
+      const updatedItems = sess.state.items.map((it, i) =>
+        i === idx
+          ? {
+              itemEn: `Custom Mix (${label})`,
+              pack: customMix.pack,
+              customMixComponents: customMix.components,
+            }
+          : it
+      );
+      const nextState: WaQuoteSession = {
+        ...sess.state,
+        items: updatedItems,
+        editingItemIdx: undefined,
+      };
+      await setWaQuoteSession(cleanPhone, "delivery", nextState);
+      await sendWhatsAppText(
+        cleanPhone,
+        `✅ *تم تحديث أصناف ونسب الخلطة (${PACK_LABEL[customMix.pack] ?? customMix.pack}):*\n` +
+          customMix.components.map((c) => `• ${c.itemEn}: *${c.pct}%*`).join("\n")
+      );
       await sendQuoteDeliveryDrawer(cleanPhone, nextState);
       return true;
     }
