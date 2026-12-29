@@ -10,6 +10,7 @@ import { emojiFor, fmtNum, groupCatalog } from "@/lib/pricing/formatter";
 import { productImageUrl } from "@/lib/pricing/images";
 import { getControl, getPublishedProducts } from "@/lib/pricing/service";
 import type { DeliveryTerm, ProductRecord } from "@/lib/pricing/types";
+import { analyzeInquiryWithGemini, looksLikeNaturalInquiry } from "@/lib/ai/inquiry-analyzer";
 import { transcribeAudioBase64WithGemini } from "@/lib/telegram/voice";
 import {
   downloadWhatsAppMediaBase64,
@@ -848,6 +849,48 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
     const added: WaQuoteItem[] = [];
     const skipped: string[] = [];
 
+    // AI Smart Buyer Inquiry Reader: if admin pastes a real buyer paragraph inside pdf2026
+    if (looksLikeNaturalInquiry(trimmed)) {
+      const uniqueCatalog = Array.from(
+        new Map(
+          recs
+            .filter((r) => r.isValid)
+            .map((r) => [r.itemNameEn.toLowerCase(), { itemNameEn: r.itemNameEn, itemNameAr: r.itemNameAr }])
+        ).values()
+      );
+      const analyzed = await analyzeInquiryWithGemini(trimmed, uniqueCatalog);
+      if (analyzed?.items.length) {
+        const pack: VirtualPack = analyzed.pack ?? "1kg";
+        const seen = new Set<string>();
+        for (const it of analyzed.items) {
+          if (!it.matchedEn) {
+            skipped.push(`${it.requested}: غير متوفر حالياً`);
+            continue;
+          }
+          const key = it.matchedEn.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const itemRecs = recs.filter((r) => normalize(r.itemNameEn) === normalize(it.matchedEn!) && r.isValid);
+          const target = findBaseRecForVirtualPack(itemRecs, pack);
+          if (!target) {
+            skipped.push(`${it.matchedEn} (${pack}): غير متاح`);
+            continue;
+          }
+          added.push({ itemEn: target.itemNameEn, pack });
+        }
+        if (added.length) {
+          const merged: WaQuoteSession = {
+            customer: sess.state.customer,
+            items: [...sess.state.items, ...added],
+            skipped: [...sess.state.skipped, ...skipped],
+          };
+          await setWaQuoteSession(cleanPhone, "delivery", merged);
+          await sendQuoteDeliveryDrawer(cleanPhone, merged);
+          return true;
+        }
+      }
+    }
+
     for (const ln of trimmed.split(/[\n\r|،,;]+/).map((s) => s.trim()).filter(Boolean)) {
       // Support inline custom blends like: "بسلة جاف 60 و جزر 40 400 جرام"
       const customMix = parseCustomMixComponents(ln, recs, "1kg");
@@ -1541,6 +1584,95 @@ async function handleIncoming(to: string, rawText: string, prefix = "", profileN
     .slice(0, MAX_QUERIES);
 
   const records = await getPublishedProducts();
+
+  // AI Smart Export Inquiry Analyzer: reads real buyer messages naturally & answers strictly from live NeonDB prices
+  if (looksLikeNaturalInquiry(text)) {
+    const uniqueCatalog = Array.from(
+      new Map(
+        records
+          .filter((r) => r.isValid)
+          .map((r) => [r.itemNameEn.toLowerCase(), { itemNameEn: r.itemNameEn, itemNameAr: r.itemNameAr }])
+      ).values()
+    );
+    const analyzed = await analyzeInquiryWithGemini(text, uniqueCatalog);
+    if (analyzed?.items.length) {
+      const ctrl = await getControl();
+      const pack: VirtualPack = analyzed.pack ?? "1kg";
+      const delivery: DeliveryTerm = analyzed.delivery ?? "FOB";
+      const deliveryLbl = delivery === "EXW" ? "EX WORK" : delivery;
+      const packLbl = PACK_LABEL[pack] ?? pack;
+
+      const availableLines: string[] = [];
+      const unavailableList: string[] = [];
+      const seenMatched = new Set<string>();
+
+      for (const it of analyzed.items) {
+        if (!it.matchedEn) {
+          unavailableList.push(it.requested);
+          continue;
+        }
+        const k = it.matchedEn.toLowerCase();
+        if (seenMatched.has(k)) continue;
+        seenMatched.add(k);
+
+        const itemRecs = records.filter(
+          (r) => normalize(r.itemNameEn) === normalize(it.matchedEn!) && r.isValid
+        );
+        const baseRec = findBaseRecForVirtualPack(itemRecs, pack);
+        const price = resolveVirtualPriceUsd(baseRec, pack, delivery, ctrl);
+        if (!baseRec || price === null) {
+          unavailableList.push(`${it.requested} (${it.matchedEn})`);
+          continue;
+        }
+        const ar = cleanItemAr(baseRec.itemNameAr) || it.requested;
+        availableLines.push(
+          `• ${emojiFor(baseRec.itemNameEn)} *${ar}* (${baseRec.itemNameEn}): *$${fmtNum(price)}* / طن`
+        );
+      }
+
+      const sections: string[] = [
+        `${prefix}🧠 *تحليل طلب التصدير — ${deliveryLbl}*`,
+        `📦 *العبوة:* ${packLbl}`,
+      ];
+      if (availableLines.length) {
+        sections.push(
+          `\n✅ *الأصناف المتوفرة فعلاً وأسعارها (${deliveryLbl}):*\n${availableLines.join("\n")}`
+        );
+      } else {
+        sections.push("\n✅ *الأصناف المتوفرة فعلاً:* لا يوجد حالياً ضمن القائمة المطلوبة.");
+      }
+      if (unavailableList.length) {
+        sections.push(
+          `\n❌ *غير متوفر حالياً في الكتالوج:*\n${unavailableList.map((u) => `• ${u}`).join("\n")}`
+        );
+      }
+      if (analyzed.asksAboutPack) {
+        if (pack === "20kg") {
+          sections.push(
+            "\n📦 *بخصوص شكاير 20 كجم:* نعم متاح التعبئة في شكاير/أجوال 20 كجم (50 شيكارة للطن) وتم احتساب السعر أعلاه بتكلفة تعبئة الشكارة."
+          );
+        } else if (pack === "350g") {
+          sections.push(
+            "\n📦 *بخصوص عبوة 350 جم:* نعم متاح (الكرتونة 20 كيس = 7 كجم) بنفس تكلفة عبوة 400 جم."
+          );
+        }
+      }
+      if (analyzed.specsNote) {
+        sections.push(`\n📝 *المواصفات المذكورة:* ${analyzed.specsNote}`);
+      }
+
+      await sendWhatsAppButtons(
+        to,
+        sections.join("\n").slice(0, 1020),
+        [
+          { id: "menu:cats", title: "📋 كل الأقسام" },
+          { id: "menu:home", title: "🏠 الرئيسية" },
+        ]
+      );
+      return;
+    }
+  }
+
   let matchedAny = false;
   for (const raw of queries) {
     const q = parseVirtualQuery(raw);
