@@ -30,12 +30,102 @@ const MAX_QUERIES = 4;
 const GREETING_RE =
   /^\s*(?:hi|hello|hey|start|menu|help|list|prices?|مرحبا|اهلا|أهلا|السلام\s*عليكم|ابدأ|القائمة|القائمه|اسعار|الاسعار|الاصناف|الأصناف|مساعدة|مساعده)\s*[!?.؟]*\s*$/i;
 
+type VirtualPack = PackCode | "350g" | "20kg";
+
+const SACK_PACKAGING_EGP = 2300; // 20kg sack / 50 sacks per ton
+
 const PACK_LABEL: Record<string, string> = {
+  "350g": "350 جم (كرتونة 20 كيس = 7 كجم)",
   "400g": "400 جم",
   "1kg": "1 كيلو",
   "2.5kg": "2.5 كيلو",
+  "20kg": "جوال 20 كجم (50 جوال / طن)",
   bulk: "بالك 10 كجم",
 };
+
+const PACK_350_RE = /(?<![\d.])350(?:\s*(?:جم|جرام|غرام|غ|g|gm|gr))?(?!\d)|تلتماي?[ةه]\s*و?\s*خمسين|ثلاثمائ?[ةه]\s*و?\s*خمسين/i;
+const PACK_20KG_RE =
+  /(?:^|[\s,،])(?:أ?جوال|جول|أ?جوله|جوله|شكار[ةه]|شكاير|شوال|شوالات|sacks?|bags?\s*20|20\s*(?:كيلو|كجم|ك|kg))(?=$|[\s,،])/i;
+
+function parseVirtualQuery(rawText: string): {
+  itemText: string;
+  pack: VirtualPack | null;
+  delivery: DeliveryTerm | null;
+} {
+  const norm = toEnglishDigits(rawText);
+  let vpack: VirtualPack | null = null;
+  let cleaned = norm;
+  if (PACK_20KG_RE.test(cleaned)) {
+    vpack = "20kg";
+    cleaned = cleaned.replace(new RegExp(PACK_20KG_RE.source, "gi"), " ");
+  } else if (PACK_350_RE.test(cleaned)) {
+    vpack = "350g";
+    cleaned = cleaned.replace(new RegExp(PACK_350_RE.source, "gi"), " ");
+  }
+  const q = parseQuery(cleaned);
+  return {
+    itemText: q.itemText,
+    pack: vpack ?? q.pack,
+    delivery: q.delivery,
+  };
+}
+
+function calcSackPriceUsd(
+  baseRec: ProductRecord,
+  delivery: DeliveryTerm,
+  ctrl: Awaited<ReturnType<typeof getControl>>
+): number | null {
+  if (!baseRec.isValid || !Number.isFinite(ctrl.fxRate) || ctrl.fxRate <= 0) return null;
+  const baseTotal =
+    baseRec.totalEgp ??
+    ((baseRec.rawCost ?? 0) +
+      (baseRec.mfgCost ?? 0) +
+      (baseRec.storageCost ?? 0) +
+      (baseRec.packagingCost ?? 0));
+  const oldPkg = baseRec.packagingCost ?? 0;
+  const newTotalEgp = baseTotal - oldPkg + SACK_PACKAGING_EGP;
+  const feeEgp = baseRec.fobFeeEgpOverride ?? ctrl.fobExpensesEgp;
+  const fobFeeUsd = feeEgp / ctrl.fxRate;
+  const fobM2 = (newTotalEgp * (1 + ctrl.margin2)) / ctrl.fxRate + fobFeeUsd;
+  const { cfrFeeUsd, cifFeeUsd } = PRICING_CONFIG.incoterms;
+  const val =
+    delivery === "EXW"
+      ? fobM2 - fobFeeUsd
+      : delivery === "CFR"
+        ? fobM2 + cfrFeeUsd
+        : delivery === "CIF"
+          ? fobM2 + cifFeeUsd
+          : fobM2;
+  return Math.round(val * 100) / 100;
+}
+
+function findBaseRecForVirtualPack(
+  records: ProductRecord[],
+  vpack: VirtualPack
+): ProductRecord | undefined {
+  if (vpack === "350g") {
+    return records.find((r) => r.pack === "400g" && r.isValid);
+  }
+  if (vpack === "20kg") {
+    return (
+      records.find((r) => r.pack === "1kg" && r.isValid) ??
+      records.find((r) => r.pack === "2.5kg" && r.isValid) ??
+      records.find((r) => r.pack === "400g" && r.isValid)
+    );
+  }
+  return records.find((r) => r.pack === vpack && r.isValid);
+}
+
+function resolveVirtualPriceUsd(
+  baseRec: ProductRecord | undefined,
+  vpack: VirtualPack,
+  delivery: DeliveryTerm,
+  ctrl: Awaited<ReturnType<typeof getControl>>
+): number | null {
+  if (!baseRec || !baseRec.isValid) return null;
+  if (vpack === "20kg") return calcSackPriceUsd(baseRec, delivery, ctrl);
+  return termPrice(baseRec, delivery);
+}
 
 const pidOf = (key: string) => createHash("sha1").update(key).digest("hex").slice(0, 10);
 
@@ -214,7 +304,7 @@ interface WaQuoteMixComp {
 
 interface WaQuoteItem {
   itemEn: string;
-  pack: PackCode;
+  pack: VirtualPack;
   customMixPcts?: number[];
   customMixComponents?: WaQuoteMixComp[];
 }
@@ -239,21 +329,26 @@ const toEnglishDigits = (s: string) =>
 function parseCustomMixComponents(
   rawLine: string,
   recs: Awaited<ReturnType<typeof getPublishedProducts>>,
-  fallbackPack: PackCode = "1kg"
-): { components: WaQuoteMixComp[]; pack: PackCode; total: number; missing: string[] } | null {
+  fallbackPack: VirtualPack = "1kg"
+): { components: WaQuoteMixComp[]; pack: VirtualPack; total: number; missing: string[] } | null {
   const norm = toEnglishDigits(rawLine)
     .replace(/٪/g, "%")
     .trim();
 
-  // Extract explicit trailing/embedded pack size first so "400 جرام" isn't confused with a percentage
-  let pack: PackCode = fallbackPack;
+  // Extract explicit trailing/embedded pack size first so "400 جرام" / "350 جرام" / "جوال" isn't confused with a percentage
+  let pack: VirtualPack = fallbackPack;
   let cleaned = norm;
-  const packRe = /(?:^|[\s,])(400\s*(?:جم|جرام|غ|g|gm|gr)|2\.5\s*(?:كيلو|كجم|ك|kg)?|1\s*(?:كيلو|كجم|ك|kg))(?=$|[\s,])/i;
-  const pm = cleaned.match(packRe);
-  if (pm) {
-    const pq = parseQuery(pm[1]);
-    if (pq.pack) pack = pq.pack;
-    cleaned = cleaned.replace(pm[0], " ").trim();
+  if (PACK_20KG_RE.test(cleaned)) {
+    pack = "20kg";
+    cleaned = cleaned.replace(new RegExp(PACK_20KG_RE.source, "gi"), " ").trim();
+  } else {
+    const packRe = /(?:^|[\s,])((?:350|400)\s*(?:جم|جرام|غرام|غ|g|gm|gr)|2\.5\s*(?:كيلو|كجم|ك|kg)?|1\s*(?:كيلو|كجم|ك|kg))(?=$|[\s,])/i;
+    const pm = cleaned.match(packRe);
+    if (pm) {
+      const pq = parseVirtualQuery(pm[1]);
+      if (pq.pack) pack = pq.pack;
+      cleaned = cleaned.replace(pm[0], " ").trim();
+    }
   }
 
   // Must contain at least 2 "<text> <number>" pairs
@@ -281,7 +376,7 @@ function parseCustomMixComponents(
       missing.push(pr.name);
       continue;
     }
-    const target = chosen.records.find((r) => r.pack === pack && r.isValid);
+    const target = findBaseRecForVirtualPack(chosen.records, pack);
     if (!target) {
       missing.push(`${chosen.records[0].itemNameEn} (${pack})`);
       continue;
@@ -304,9 +399,10 @@ function resolveMixInfo(
     }));
   }
   const byKey = new Map(recs.map((r) => [r.productKey, r]));
+  const lookupPack: PackCode = item.pack === "350g" ? "400g" : item.pack === "20kg" ? "1kg" : item.pack;
   const rec = recs.find(
-    (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
-  );
+    (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === lookupPack && r.isValid
+  ) ?? recs.find((r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.isValid);
   if (!rec?.mixFormula?.length) return null;
   const hasCustom =
     Array.isArray(item.customMixPcts) && item.customMixPcts.length === rec.mixFormula.length;
@@ -643,7 +739,7 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
           const mixItems = item.customMixComponents
             .map((c) => {
               const ing = byKey.get(c.productKey);
-              const ip = ing && ing.isValid ? termPrice(ing, delivery) : null;
+              const ip = resolveVirtualPriceUsd(ing, item.pack, delivery, ctrl);
               return ing && ip !== null ? { name: c.itemEn, pct: c.pct, priceUsdTon: ip } : null;
             })
             .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -651,17 +747,16 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
           const weighted = mixItems.reduce((s, m) => s + (m.priceUsdTon * m.pct) / 100, 0);
           rows.push({
             name: item.itemEn,
-            pack: item.pack,
+            pack: item.pack === "20kg" ? ("20kg Sack" as PackCode) : (item.pack as PackCode),
             priceUsdTon: Math.round(weighted * 100) / 100,
             mixItems,
           });
           continue;
         }
-        const rec = recs.find(
-          (r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.pack === item.pack && r.isValid
-        );
+        const itemRecords = recs.filter((r) => normalize(r.itemNameEn) === normalize(item.itemEn) && r.isValid);
+        const rec = findBaseRecForVirtualPack(itemRecords, item.pack);
         if (!rec) continue;
-        let price = termPrice(rec, delivery);
+        let price = resolveVirtualPriceUsd(rec, item.pack, delivery, ctrl);
         if (price === null) continue;
 
         let mixItems: QuotePdfRow["mixItems"];
@@ -671,7 +766,7 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
           mixItems = rec.mixFormula
             .map((c, idx) => {
               const ing = byKey.get(c.productKey);
-              const ip = ing && ing.isValid ? termPrice(ing, delivery) : null;
+              const ip = resolveVirtualPriceUsd(ing, item.pack, delivery, ctrl);
               const pct = hasCustom ? item.customMixPcts![idx] : c.pct;
               return ing && ip !== null ? { name: ing.itemNameEn, pct, priceUsdTon: ip } : null;
             })
@@ -681,7 +776,12 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
             if (weighted > 0) price = Math.round(weighted * 100) / 100;
           }
         }
-        rows.push({ name: rec.itemNameEn, pack: rec.pack, priceUsdTon: price, mixItems });
+        rows.push({
+          name: rec.itemNameEn,
+          pack: item.pack === "20kg" ? ("20kg Sack" as PackCode) : (item.pack as PackCode),
+          priceUsdTon: price,
+          mixItems,
+        });
       }
 
       if (!rows.length) {
@@ -769,20 +869,20 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
         continue;
       }
 
-      const q = parseQuery(ln);
+      const q = parseVirtualQuery(ln);
       if (!q.itemText) continue;
       const { chosen } = pickItem(findItems(q.itemText, recs));
       if (!chosen) {
         skipped.push(`${ln}: غير موجود`);
         continue;
       }
-      const pack: PackCode = q.pack ?? "1kg";
-      const target = chosen.records.find((r) => r.pack === pack);
+      const pack: VirtualPack = q.pack ?? "1kg";
+      const target = findBaseRecForVirtualPack(chosen.records, pack);
       if (!target || !target.isValid) {
         skipped.push(`${chosen.records[0].itemNameEn} (${pack}): غير متاح`);
         continue;
       }
-      added.push({ itemEn: target.itemNameEn, pack: target.pack });
+      added.push({ itemEn: target.itemNameEn, pack });
     }
 
     if (!added.length) {
@@ -1443,17 +1543,43 @@ async function handleIncoming(to: string, rawText: string, prefix = "", profileN
   const records = await getPublishedProducts();
   let matchedAny = false;
   for (const raw of queries) {
-    const q = parseQuery(raw);
+    const q = parseVirtualQuery(raw);
     if (!q.itemText) continue;
     const { chosen, candidates } = pickItem(findItems(q.itemText, records));
     if (chosen) {
       matchedAny = true;
       const pid = pidOf(chosen.itemKey);
+      if (q.pack === "350g" || q.pack === "20kg") {
+        const ctrl = await getControl();
+        const baseRec = findBaseRecForVirtualPack(chosen.records, q.pack);
+        if (baseRec) {
+          const ar = cleanItemAr(baseRec.itemNameAr) || baseRec.itemNameEn;
+          const packTitle =
+            q.pack === "350g"
+              ? "📦 350 جم — الكرتونة 20 كيس = 7 كجم"
+              : "🥔 جوال 20 كجم — الطن 50 جوال";
+          const terms: DeliveryTerm[] = q.delivery ? [q.delivery] : ["FOB", "EXW", "CFR", "CIF"];
+          const priceLines = terms
+            .map((t) => {
+              const v = resolveVirtualPriceUsd(baseRec, q.pack!, t, ctrl);
+              const lbl = t === "EXW" ? "EX WORK" : t;
+              return v !== null ? `• *${lbl}:* $${fmtNum(v)} / طن` : null;
+            })
+            .filter(Boolean)
+            .join("\n");
+          await sendWhatsAppText(
+            to,
+            `${queries.length === 1 ? prefix : ""}${emojiFor(baseRec.itemNameEn)} *${ar}*\n` +
+              `${baseRec.itemNameEn}\n${packTitle}\n\n${priceLines}`
+          );
+          continue;
+        }
+      }
       await sendProductCard(
         to,
         chosen.records,
         pid,
-        q.pack,
+        q.pack === "350g" || q.pack === "20kg" ? null : q.pack,
         q.delivery,
         queries.length === 1 ? prefix : ""
       );
