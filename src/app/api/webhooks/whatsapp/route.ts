@@ -338,9 +338,12 @@ async function sendQuoteDeliveryDrawer(to: string, merged: WaQuoteSession) {
     { id: "wq:more", title: "➕ إضافة منتجات أخرى", description: "أضف أصناف إضافية لنفس العرض" },
     { id: "wq:cancel", title: "✕ إلغاء", description: "إلغاء عرض السعر الحالي" }
   );
+  const mixHint = hasMix
+    ? `\n\n💡 _لتعديل النسب: اكتبها مباشرة هنا (مثال: 60 40) أو اختر *تعديل نسب الخلطة* من القائمة._`
+    : "";
   await sendWhatsAppList(
     to,
-    `👤 *العميل:* ${merged.customer}\n\n${summary}${warn}\n\nاختر طريقة التسليم لإصدار ملف الـ PDF:`,
+    `👤 *العميل:* ${merged.customer}\n\n${summary}${warn}${mixHint}\n\nاختر طريقة التسليم لإصدار ملف الـ PDF:`,
     "🚚 طريقة التسليم",
     [
       {
@@ -682,6 +685,85 @@ async function handleAdminQuoteFlow(to: string, text: string, prefix = ""): Prom
     await setWaQuoteSession(cleanPhone, "delivery", merged);
     await sendQuoteDeliveryDrawer(cleanPhone, merged);
     return true;
+  }
+
+  if (sess.step === "delivery") {
+    const recs = await getPublishedProducts();
+    const mixEntries = sess.state.items
+      .map((item, idx) => ({ item, idx, mix: resolveMixInfo(item, recs) }))
+      .filter((x) => x.mix && x.mix.length > 0);
+
+    // Typed Arabic/English trigger to edit mix ratios (e.g. "تعديل نسبة خلطة", "تعديل نسب الخلطة", "mix")
+    const isMixTrigger = /^(?:تعديل\s*(?:نسب[ةه]?\s*)?(?:ال)?خلط[ةه]?|تعديل\s*النسب|نسب[ةه]?\s*(?:ال)?خلط[ةه]?|mix|blend)$/i.test(trimmed);
+    if (isMixTrigger && mixEntries.length) {
+      if (mixEntries.length === 1) {
+        await promptMixPercentages(cleanPhone, sess.state, mixEntries[0].idx);
+        return true;
+      }
+      await sendWhatsAppList(
+        cleanPhone,
+        "🧪 *اختر الخلطة التي تريد تعديل نسب مكوناتها:*",
+        "اختيار الخلطة",
+        [
+          {
+            title: "أصناف الخلطات في العرض",
+            rows: mixEntries.slice(0, 10).map((x) => ({
+              id: `wq:mix_pick:${x.idx}`,
+              title: `${x.item.itemEn}`.slice(0, 24),
+              description: x.mix!.map((m) => `${m.name} ${m.pct}%`).join(" + ").slice(0, 72),
+            })),
+          },
+        ],
+        "🧪 تعديل نسب الخلطات",
+        "FARM FREEZ · Private Admin Mode"
+      );
+      return true;
+    }
+
+    // Direct numeric percentage input while in delivery step (e.g. "60 40", "50/50", "40-30-30", "٦٠ ٤٠")
+    const looksLikePcts = /^[\d٠-٩\s.,/+\-%–—]+$/.test(trimmed);
+    if (looksLikePcts && mixEntries.length === 1) {
+      const targetEntry = mixEntries[0];
+      const mix = targetEntry.mix!;
+      const nums = toEnglishDigits(trimmed)
+        .match(/\d+(?:\.\d+)?/g)
+        ?.map(Number) ?? [];
+      if (nums.length === mix.length) {
+        const total = nums.reduce((s, n) => s + n, 0);
+        if (nums.every((n) => n >= 0) && Math.abs(total - 100) <= 0.1) {
+          const updatedItems = sess.state.items.map((it, i) =>
+            i === targetEntry.idx ? { ...it, customMixPcts: nums } : it
+          );
+          const nextState: WaQuoteSession = {
+            ...sess.state,
+            items: updatedItems,
+            editingItemIdx: undefined,
+          };
+          await setWaQuoteSession(cleanPhone, "delivery", nextState);
+          await sendWhatsAppText(
+            cleanPhone,
+            `✅ *تم تحديث نسب ${targetEntry.item.itemEn}:*\n` +
+              mix.map((m, i) => `• ${m.name}: *${nums[i]}%*`).join("\n") +
+              `\n\nسيتم حساب سعر الطن وجدول الخلطة في الـ PDF بهذه النسب.`
+          );
+          await sendQuoteDeliveryDrawer(cleanPhone, nextState);
+          return true;
+        }
+        await sendWhatsAppButtons(
+          cleanPhone,
+          `${prefix}⚠️ مجموع النسب حالياً *${Math.round(total * 100) / 100}%* — لازم يكون المجموع *100%* بالضبط.\nحاول مرة أخرى:`,
+          [
+            { id: "wq:back_del", title: "↩ رجوع للتسليم" },
+            { id: "wq:cancel", title: "✕ إلغاء" },
+          ]
+        );
+        return true;
+      }
+      if (nums.length >= 2) {
+        await promptMixPercentages(cleanPhone, sess.state, targetEntry.idx);
+        return true;
+      }
+    }
   }
 
   if (sess.step === "mix_pct") {
