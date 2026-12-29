@@ -263,7 +263,7 @@ function parseCustomMixComponents(
   while ((m = pairRe.exec(cleaned)) !== null) {
     const name = m[1]
       .replace(/^[\s+،,/|&\-–—]+/, "")
-      .replace(/^(?:و|with|and|خلطة|ميكس|mix)\s+/i, "")
+      .replace(/^(?:و|with|and|ب?ال?خلط[ةه]|ب?ـ?خلط[ةه]|ب?خليط|ميكس|mix)\s+/i, "")
       .replace(/[\s+،,/|&\-–—]+$/, "")
       .trim();
     const pct = Number(m[2]);
